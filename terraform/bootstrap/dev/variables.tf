@@ -13,5 +13,5 @@ variable "account_id" {
 
 variable "github_repository" {
   type    = string
-  default = "576657922/aws-infra-portfolio"
+  default = "576657922/aws-infra"
 }
