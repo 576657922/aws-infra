@@ -1,0 +1,4 @@
+prefix             = "pf"
+account_id         = "263346500637"
+monthly_budget_usd = 30
+alert_emails       = ["you@example.com"]
