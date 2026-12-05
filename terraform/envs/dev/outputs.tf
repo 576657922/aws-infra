@@ -1,0 +1,24 @@
+output "vpc_id" {
+  value = module.network.vpc_id
+}
+
+output "app_subnet_ids" {
+  value = module.network.app_subnet_ids
+}
+
+output "db_subnet_ids" {
+  value = module.network.db_subnet_ids
+}
+
+output "nat_gateway_ids" {
+  value = module.network.nat_gateway_ids
+}
+
+output "flow_log_bucket" {
+  value = module.network.flow_log_bucket
+}
+
+# 验收结果：db（终点 IGW）应该是 false，app（终点互联网 IP）应该是 true
+output "reachable_to_igw" {
+  value = { for k, a in aws_ec2_network_insights_analysis.to_igw : k => a.path_found }
+}
