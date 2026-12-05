@@ -29,3 +29,19 @@
 - **調査手順**: 公式ドキュメントで `-migrate-state` の挙動と S3 backend の `use_lockfile`（v1.11 以降。DynamoDB ロックは deprecated）を確認。
 - **対応**: ① backend をコメントアウトしたままローカル state で `apply` → ② `backend.tf` を有効化（バケット名は直書き）→ ③ `terraform init -migrate-state` → ④ `terraform plan` が `No changes` になることを dev / prod で確認。ローカルには 0 バイトの `terraform.tfstate` と `.backup` が残るが、どちらも `.gitignore` 済み。
 - **学び**: 移行後に `plan` で差分ゼロを確認するのが完了判定。management アカウントの state は今のところローカルのみ（Budgets と異常検知だけなので `import` で復旧可能）。Phase 2 で OU/SCP を管理する際に専用バケットへ移す。
+
+### 2026-12-05 | Step 1 | Reachability Analyzer で app 層も「到達不可」になった
+
+- **現象**: 検証用に app 層・db 層の ENI から Internet Gateway（IGW）までのパスを作って分析したところ、db 層（期待値 false）だけでなく、NAT 経由で外に出られるはずの app 層まで `NetworkPathFound = false` になった。
+- **原因**: 宛先を IGW にすると、Reachability Analyzer は「送信元から IGW へ直接出られるか」だけを判定する。送信元のルートテーブルに IGW 向けルートがあり、送信元にパブリック IP が付いていることが前提で、NAT Gateway を経由する経路はたどらない。
+- **調査手順**: `aws ec2 describe-network-insights-analyses` で Explanations を確認し、`NO_ROUTE_TO_DESTINATION` と `IGW_PUBLIC_IP_ASSOCIATION_FOR_EGRESS` を確認 → app 層のルートテーブルは `0.0.0.0/0 → NAT` で正しいため、ツール側の判定条件の問題と判断した。
+- **対応**: app 層のパスは宛先 IGW をやめ、`filter_at_source.destination_address = "8.8.8.8"`（インターネット上の IP）＋ポート 443 に変更。db 層は対照として宛先 IGW のまま。再分析で app = true、db = false となり、スクリーンショットを `docs/reports/step1/` に保存した。
+- **学び**: 検証ツールが「何を」判定しているかを先に確認する。期待値 true の対照群（app 層）を一緒に流していたので、db 層の false が設定の正しさなのかツールの誤用なのかを切り分けられた。分析は 1 回 0.10 USD かかるため、Step 1 以降は `enable_reachability_check = false` で無効化する。
+
+### 2026-12-05 | Step 1 | `destination_ip` だけ指定すると MissingParameter
+
+- **現象**: 上記の修正で最初に `aws_ec2_network_insights_path` の `destination_ip = "8.8.8.8"` だけを指定したところ、`apply` 時に `MissingParameter` エラーになった。
+- **原因**: `destination_ip` は宛先リソース（`destination`）と組み合わせて使う項目で、宛先リソースなしでインターネット上の IP を指定する場合は `filter_at_source` を使う必要がある。
+- **調査手順**: エラーメッセージと AWS provider のドキュメント、API リファレンス（`CreateNetworkInsightsPath` の `FilterAtSource`）を確認。
+- **対応**: `filter_at_source { destination_address = "8.8.8.8"  destination_port_range { from_port = 443  to_port = 443 } }` に書き換え。db 層は従来どおり `destination`（IGW）と `destination_port` を使い、`dynamic` ブロックで app 層だけに付けた。
+- **学び**: provider の引数名が API のどのパラメータに対応しているかまで見ると、エラーの意味が早く分かる。
