@@ -17,3 +17,9 @@ variable "enable_reachability_check" {
   type        = bool
   default     = true
 }
+
+variable "db_multi_az" {
+  description = "dev 平时 false；Step 7 做故障切换演练时临时改成 true"
+  type        = bool
+  default     = false
+}
