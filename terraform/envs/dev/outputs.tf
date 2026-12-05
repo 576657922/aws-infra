@@ -22,3 +22,11 @@ output "flow_log_bucket" {
 output "reachable_to_igw" {
   value = { for k, a in aws_ec2_network_insights_analysis.to_igw : k => a.path_found }
 }
+
+output "db_endpoint" {
+  value = module.database.endpoint
+}
+
+output "db_master_user_secret_arn" {
+  value = module.database.master_user_secret_arn
+}

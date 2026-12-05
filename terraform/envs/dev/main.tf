@@ -13,3 +13,22 @@ module "network" {
   # dev 每天 destroy，桶里有日志也要删得掉
   flow_log_force_destroy = true
 }
+
+module "database" {
+  source = "../../modules/database"
+
+  prefix        = var.prefix
+  env           = "dev"
+  vpc_id        = module.network.vpc_id
+  db_subnet_ids = module.network.db_subnet_ids
+
+  # Step 3 建好 ECS 后改成 { ecs = <ECS 任务的安全组 ID> }
+  allowed_security_groups = {}
+
+  multi_az = var.db_multi_az
+
+  # dev 每天 destroy：不开删除保护、不留最后快照、改动马上生效
+  deletion_protection = false
+  skip_final_snapshot = true
+  apply_immediately   = true
+}
