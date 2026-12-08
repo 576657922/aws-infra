@@ -23,3 +23,15 @@ variable "db_multi_az" {
   type        = bool
   default     = false
 }
+
+variable "initial_image_tag" {
+  description = "初始建环境拉取的 ECR 镜像标签（首次 push 镜像后用此标签启动）"
+  type        = string
+  default     = "v0.1.0"
+}
+
+variable "ecs_desired_count" {
+  description = "ECS 初始任务数（跨 2 AZ 默认 2）"
+  type        = number
+  default     = 2
+}
