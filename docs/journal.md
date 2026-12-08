@@ -60,3 +60,19 @@
 - **原因**: `for_each` のキーは plan の時点で確定している必要がある。新しく作るセキュリティグループの ID は apply するまで決まらない。
 - **対応**: 変数を `map(string)` にして、キーは自分で決めた名前（例: `ecs`）、値をセキュリティグループ ID にした。キーが固定なので plan でルールの数が決まる。
 - **学び**: モジュールの入力を作るときは、「同じ apply で作られる値が入ってくるか」を先に考える。
+
+### 2026-12-07 | Step 3 | ECS タスクの最小権限 SG で VPC DNS（53 番）と Trivy 検出を設計段階で整理
+
+- **現象**: `aws_security_group` を Terraform で作ると AWS 既定の全アウトバウンド許可が消えるため、タスク SG の出口を 443（AWS API）と 5432（RDS）だけに絞ると、RDS や ALB のホスト名解決（VPC DNS `10.10.0.2:53`）が通らなくなる。また、`trivy config` を走らせたところ、internal ALB の HTTP 80 リスナー（`AVD-AWS-0054`）とタスクの 443 出口（`AVD-AWS-0104`）が CRITICAL として検出された。
+- **原因**: VPC 内部の DNS リゾルバ通信も ENI のセキュリティグループ出口ルールの対象になる。また Trivy の静的ルールは「internal ALB の前段に CloudFront があること（Step 4）」や「NAT 経由で AWS API に出ること（ADR-0003）」といったアーキテクチャ上の前提までは認識しない。
+- **調査手順**: 実装時の設計レビューで VPC DNS の通信経路（UDP/TCP 53 → VPC CIDR）を確認し、`trivy config --severity HIGH,CRITICAL` をローカル実行して検出項目を洗い出した。
+- **対応**: タスク SG に `var.vpc_cidr` 宛の UDP/TCP 53 出口を追加。また、`alb.tf` の 2 箇所には設計根拠（CloudFront 終端・ADR-0003）を添えた `# trivy:ignore:` コメントを付与し、`trivy config` 0 件にした。
+- **学び**: アウトバウンドを絞るときは DNS（53 番）を忘れやすい。静的スキャンの例外は「なぜ安全か」をコード横に明記しておくと、Step 5 の CI ゲートやレビュー時に意図が伝わる。
+
+### 2026-12-07 | Step 3 | ECS コンソールの「イベント」と「イベント履歴」の混同＆タスク復旧時間の実測
+
+- **現象**: 手動でタスクを 1 つ停止したあとの自動復旧ログをコンソールで確認しようとしたところ、クラスター画面の「イベント履歴」タブを開いてしまい、`Log group '/aws/ecs/containerinsights/pf-dev-cluster/performance' does not exist` エラーが出た。
+- **原因**: ECS コンソールにはクラスター側の「イベント履歴（Event Capture 有効化が必要なクエリ機能）」と、サービス配下の「イベント（無料で見られるサービス標準イベント一覧）」の 2 種類があり、確認場所を間違えていた。
+- **調査手順**: クラスター一覧からサービス `pf-dev-app` の詳細へ入り、サービス配下の「イベント」タブを確認。あわせて CLI で停止時刻から ALB ターゲットヘルス・ECS 実行数の推移を 5 秒ごとに計測した。
+- **対応**: サービス配下の「イベント」タブで `deregistered` → `draining` → `started 1 tasks` → `registered` → `steady state` の一連の証跡を取得し `docs/reports/step3/ecs-events.png` に保存。実測復旧時間は **ALB 2/2 healthy まで 67 秒、ECS 安定状態まで 73 秒** だった。
+- **学び**: 障害試験の証跡は「CLI の秒単位ログ」と「コンソールのイベント画面」をセットで残すと説得力が高い。なお、`module.database` と `module.ecs` が互いの出力を参照しても、Terraform はリソース単位の DAG で依存解決するため循環依存にはならず、Step 2 で予定どおり `{ ecs = module.ecs.task_security_group_id }` をそのまま接続できた。

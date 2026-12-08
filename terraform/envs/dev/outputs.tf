@@ -30,3 +30,19 @@ output "db_endpoint" {
 output "db_master_user_secret_arn" {
   value = module.database.master_user_secret_arn
 }
+
+output "ecs_cluster_name" {
+  value = module.ecs.cluster_name
+}
+
+output "ecs_service_name" {
+  value = module.ecs.service_name
+}
+
+output "alb_dns_name" {
+  value = module.ecs.alb_dns_name
+}
+
+output "ecs_log_group_name" {
+  value = module.ecs.log_group_name
+}
