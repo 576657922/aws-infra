@@ -76,3 +76,19 @@
 - **調査手順**: クラスター一覧からサービス `pf-dev-app` の詳細へ入り、サービス配下の「イベント」タブを確認。あわせて CLI で停止時刻から ALB ターゲットヘルス・ECS 実行数の推移を 5 秒ごとに計測した。
 - **対応**: サービス配下の「イベント」タブで `deregistered` → `draining` → `started 1 tasks` → `registered` → `steady state` の一連の証跡を取得し `docs/reports/step3/ecs-events.png` に保存。実測復旧時間は **ALB 2/2 healthy まで 67 秒、ECS 安定状態まで 73 秒** だった。
 - **学び**: 障害試験の証跡は「CLI の秒単位ログ」と「コンソールのイベント画面」をセットで残すと説得力が高い。なお、`module.database` と `module.ecs` が互いの出力を参照しても、Terraform はリソース単位の DAG で依存解決するため循環依存にはならず、Step 2 で予定どおり `{ ecs = module.ecs.task_security_group_id }` をそのまま接続できた。
+
+### 2026-12-08 | Step 4 | 既存サイトを止めないサブドメイン NS 委任と ACM 検証の鶏と卵問題
+
+- **現象**: ルートドメイン `chinnhouhou.com` が既存のポートフォリオサイトで稼働中のため、ネームサーバー全体を Route 53 に移すと既存サイトが止まる。また、`global/dev` に Route 53 ホストゾーンと `aws_acm_certificate_validation` を同時に書いて初回 `apply` すると、親ドメイン側へ NS レコードを登録する前に ACM 検証待ちで最大 45 分ブロックしてしまう。
+- **原因**: ACM の DNS 検証はパブリック DNS から検証用 CNAME を引けることが前提だが、親ドメインにサブドメイン NS を登録するまでは Route 53 ホストゾーンに到達できない。また、レジストラ管理画面で NS レコードを追加した際、末尾ドット（FQDN 形式）やブラウザ翻訳プラグインの干渉で `Content is required.` となり保存できない事象もあった。
+- **調査手順**: `dig +short NS chinnhouhou.com` で既存 DNS を確認し、`dev.chinnhouhou.com` が未使用であることを確認。初回 `apply` 用に `enable_acm_validation` 変数を用意して段階実行した。
+- **対応**: ① `apply -var enable_acm_validation=false` でホストゾーン・ACM 申請・検証 CNAME だけ先行作成し 4 本の NS を取得 → ② 親ドメイン DNS に `dev` の NS 4 本（末尾ドット付き FQDN）を追加し `dig +short NS dev.chinnhouhou.com @8.8.8.8` で伝播を確認 → ③ 再度 `apply`（デフォルト `true`）し約 30 秒で証明書発行を完了。既存サイトへの影響はゼロ。
+- **学び**: 外部 DNS との連携を含む初回構築は「委任先を作って NS を出す」フェーズと「検証を待つ」フェーズをスイッチで分けられるようにしておくと安全。
+
+### 2026-12-08 | Step 4 | 公開 10 分で海外スキャン到来＆WAF ログ検索で `--limit 3` が空を返す罠
+
+- **現象**: CloudFront ＋ WAF を構築して XSS テスト（`?q=<script>` → 403）を通した直後、`aws logs filter-log-events --log-group-name aws-waf-logs-pf-dev --filter-pattern "BLOCK" --limit 3` を実行したところ、`events` が空で `nextToken` だけ返ってきた。また WAF ダッシュボードを開くと、証明書発行から約 10 分後にフランス IP（`207.180.212.210`）から Vite 脆弱性スキャン（`/@id/__vite-browser-external...`）が大量に来ていた。
+- **原因**: `filter-log-events` の `--limit` は「1 ページあたりにサーバー側でスキャンする生イベント数」の上限であり、先頭 3 件が `ALLOW` ログだと `BLOCK` にマッチしないまま空配列＋`nextToken` で返る仕様。また、ACM 証明書を発行すると Certificate Transparency（CT）ログにドメインが公開されるため、直後から自動ボットのスキャン対象になる。
+- **調査手順**: WAF コンソールの「保護パック → ダッシュボード → サンプルリクエスト」で `AWSManagedRulesCommonRuleSet` による `BLOCK` 証跡を確認し、CLI オプションの仕様（`--limit` vs `--max-items`）を確認した。
+- **対応**: WAF の自動ブロック証跡を `docs/reports/step4/waf-blocked-requests.png` に保存。CLI でフィルタ検索する際は `--limit` ではなく `--max-items`（CLI 側でページングして一致件数を集める）を使う運用に整理した。
+- **学び**: パブリック DNS と証明書を出した瞬間からインターネット上のボットにスキャンされるため、エッジに WAF マネージドルールを最初から置いておく価値を実体験できた。AWS CLI の `--limit` と `--max-items` の違いも実務でハマりやすいポイント。

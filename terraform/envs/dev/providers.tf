@@ -13,3 +13,20 @@ provider "aws" {
     }
   }
 }
+
+# CloudFront 关联的 WAF、WAF 日志、ACM 查询必须走 us-east-1
+provider "aws" {
+  alias  = "us_east_1"
+  region = "us-east-1"
+
+  allowed_account_ids = [var.account_id]
+
+  default_tags {
+    tags = {
+      Project   = var.prefix
+      Env       = "dev"
+      ManagedBy = "terraform"
+      Layer     = "env"
+    }
+  }
+}
