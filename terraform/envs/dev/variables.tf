@@ -35,3 +35,15 @@ variable "ecs_desired_count" {
   type        = number
   default     = 2
 }
+
+variable "domain_name" {
+  description = "dev 环境对外域名（托管区与证书在 global/dev 常驻层）"
+  type        = string
+  default     = "dev.chinnhouhou.com"
+}
+
+variable "waf_rate_limit" {
+  description = "WAF 单 IP 每 5 分钟限速阈值（Step 7 压测时可按需调高）"
+  type        = number
+  default     = 1000
+}

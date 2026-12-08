@@ -46,3 +46,19 @@ output "alb_dns_name" {
 output "ecs_log_group_name" {
   value = module.ecs.log_group_name
 }
+
+output "app_url" {
+  value = module.edge.app_url
+}
+
+output "cloudfront_distribution_id" {
+  value = module.edge.cloudfront_distribution_id
+}
+
+output "cloudfront_domain_name" {
+  value = module.edge.cloudfront_domain_name
+}
+
+output "waf_log_group_name" {
+  value = module.edge.waf_log_group_name
+}

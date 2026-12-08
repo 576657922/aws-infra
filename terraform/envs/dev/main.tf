@@ -14,9 +14,21 @@ module "network" {
   flow_log_force_destroy = true
 }
 
-# 从 global/dev 常驻层查找 ECR 镜像仓库（跨层只读引用，不共享 tfstate）
+# 从 global/dev 常驻层只读查找 ECR、Route 53 托管区与 us-east-1 已签发 ACM 证书
 data "aws_ecr_repository" "app" {
   name = "${var.prefix}-dev-app"
+}
+
+data "aws_route53_zone" "dev" {
+  name         = var.domain_name
+  private_zone = false
+}
+
+data "aws_acm_certificate" "dev" {
+  provider    = aws.us_east_1
+  domain      = var.domain_name
+  statuses    = ["ISSUED"]
+  most_recent = true
 }
 
 module "database" {
@@ -58,6 +70,26 @@ module "ecs" {
   db_secret_arn        = module.database.master_user_secret_arn
   db_security_group_id = module.database.security_group_id
 
-  # Step 3 用 ECS Exec 从容器内部 curl internal ALB 验收；Step 4 接 CloudFront 后再关
-  allow_ecs_to_alb = true
+  # Step 4 接入 CloudFront VPC Origin 后，关闭容器直连 ALB，ALB 入口仅认 CloudFront SG
+  allow_ecs_to_alb = false
+}
+
+module "edge" {
+  source = "../../modules/edge"
+
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+
+  prefix                = var.prefix
+  env                   = "dev"
+  vpc_id                = module.network.vpc_id
+  alb_arn               = module.ecs.alb_arn
+  alb_dns_name          = module.ecs.alb_dns_name
+  alb_security_group_id = module.ecs.alb_security_group_id
+  domain_name           = var.domain_name
+  hosted_zone_id        = data.aws_route53_zone.dev.zone_id
+  acm_certificate_arn   = data.aws_acm_certificate.dev.arn
+  waf_rate_limit        = var.waf_rate_limit
 }
