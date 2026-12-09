@@ -92,3 +92,19 @@
 - **調査手順**: WAF コンソールの「保護パック → ダッシュボード → サンプルリクエスト」で `AWSManagedRulesCommonRuleSet` による `BLOCK` 証跡を確認し、CLI オプションの仕様（`--limit` vs `--max-items`）を確認した。
 - **対応**: WAF の自動ブロック証跡を `docs/reports/step4/waf-blocked-requests.png` に保存。CLI でフィルタ検索する際は `--limit` ではなく `--max-items`（CLI 側でページングして一致件数を集める）を使う運用に整理した。
 - **学び**: パブリック DNS と証明書を出した瞬間からインターネット上のボットにスキャンされるため、エッジに WAF マネージドルールを最初から置いておく価値を実体験できた。AWS CLI の `--limit` と `--max-items` の違いも実務でハマりやすいポイント。
+
+### 2026-12-09 | Step 5 | GitHub の 2026 年 Immutable OIDC Subject 既定有効化で `AssumeRoleWithWebIdentity` が拒否された
+
+- **現象**: PR #7 で `terraform-plan.yml` を初回実行したところ、`gitleaks`・`fmt`・`tflint`・`trivy` の 4 項目は全通過したものの、AWS OIDC ログインで `Not authorized to perform sts:AssumeRoleWithWebIdentity` が発生し 12 回リトライ後に失敗した。
+- **原因**: AWS 側の信頼ポリシー（Step 0 で作成）は従来のリポジトリ名形式 `repo:576657922/aws-infra:pull_request` を `StringEquals` で待っていたが、GitHub は 2026 年 7 月以降の新規・改名リポジトリに **Immutable OIDC Subject（`use_immutable_subject: true`）** を既定で有効化しており、実際には不変の数字 ID 付きで `repo:576657922@131113404/aws-infra@1480461783:pull_request` を送信していた。
+- **調査手順**: ① `aws iam get-role` で `pf-dev-gha-plan` の信頼ポリシーが正しいことを確認 → ② `aws cloudtrail lookup-events --lookup-attributes AttributeKey=EventName,AttributeValue=AssumeRoleWithWebIdentity` の `userName` と `gh api repos/576657922/aws-infra/actions/oidc/customization/sub` で実際の `sub_claim_prefix` を特定。
+- **対応**: GitHub 側のセキュリティ機能を無効化したりワイルドカードへ緩めたりせず、`terraform/bootstrap/{dev,prod}/variables.tf` の `github_repository` を不変 ID 形式（`576657922@131113404/aws-infra@1480461783`）へ更新し、両アカウントに `apply`。直後の再実行で `plan` を含む全 6 項目が緑で完了した。
+- **学び**: OIDC の `AccessDenied` は設定を勘で弄らず、CloudTrail の `AssumeRoleWithWebIdentity` イベントにある実際の `userName`（＝JWT の `sub`）を見るのが最短。数字 ID 固定により、リポジトリ改名・削除後の Repo-jacking 攻撃も防げる。
+
+### 2026-12-09 | Step 5 | `.github/workflows/` の初回プッシュ拒否（`workflow` スコープ不足）と Trivy 例外のファイル単位管理
+
+- **現象**: ① ワークフロー 4 本を追加して `git push` したところ、`refusing to allow an OAuth App to create or update workflow ... without workflow scope` でリモートに拒否された。② また、CI ゲートとして `trivy config --severity HIGH,CRITICAL --exit-code 1 terraform` を組み込む前段チェックで、Step 0〜2 の意図的な設定 3 件（`reachability.tf` の探針 SG 出向許可 `AVD-AWS-0104`、および state / Flow Logs バケットの SSE-S3 `AVD-AWS-0132`）が検出された。
+- **原因**: ① GitHub は通常のリポジトリ操作（`repo`）と CI 定義の変更（`workflow`）をスコープ分離しており、ローカルの `gh` CLI 認証トークンに `workflow` スコープが付与されていなかった。② Trivy の標準ルールはコスト・検証目的で意図的に選んだ例外までは判断できない。
+- **調査手順**: `gh auth status` で現在のトークンスコープを確認。またローカルで `trivy config --report summary` を実行し、全検出箇所を一覧化して設計意図と照合した。
+- **対応**: ① `gh auth refresh -h github.com -s workflow` で必要スコープを付与してプッシュ。② ルール全体を無効化するのではなく、リポジトリルートに `.trivyignore.yaml` を配置して該当 3 ファイルのパスと理由（`statement`）を明示限定し、新規コードの違反は引き続き CI で遮断する構成にした。
+- **学び**: CI のセキュリティゲートは「全部緩めて通す」のではなく、意図的な例外だけパス単位・理由付きで管理することで監査性と開発速度を両立できる。
