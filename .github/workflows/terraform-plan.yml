@@ -1,0 +1,201 @@
+name: Terraform Plan
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "terraform/**"
+      - ".tflint.hcl"
+      - ".trivyignore.yaml"
+      - ".github/workflows/terraform-plan.yml"
+
+# 公開リポジトリのため pull_request_target は絶対に使わない。
+# 権限は最小限に絞り、PR コメント書き込みのみ追加する。
+permissions:
+  id-token: write
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: terraform-plan-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  AWS_REGION: ap-northeast-1
+  TERRAFORM_VERSION: "1.17.2"
+  TFLINT_VERSION: "v0.66.0"
+  GITLEAKS_VERSION: "8.30.1"
+  TF_IN_AUTOMATION: "true"
+  TF_VAR_prefix: "pf"
+  TF_VAR_account_id: "663442447240"
+
+jobs:
+  terraform-plan:
+    name: Terraform Plan & Security Checks
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository (full history for gitleaks)
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Install and run Gitleaks
+        id: gitleaks
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -sSL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" \
+            -o /tmp/gitleaks.tar.gz
+          tar -xzf /tmp/gitleaks.tar.gz -C /tmp gitleaks
+          sudo install -m 0755 /tmp/gitleaks /usr/local/bin/gitleaks
+          gitleaks detect --source . --redact --verbose
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: ${{ env.TERRAFORM_VERSION }}
+          terraform_wrapper: false
+
+      - name: Terraform fmt check
+        id: fmt
+        run: terraform fmt -check -diff -recursive terraform
+
+      - name: Setup TFLint
+        uses: terraform-linters/setup-tflint@v6
+        with:
+          tflint_version: ${{ env.TFLINT_VERSION }}
+
+      - name: Run TFLint
+        id: tflint
+        run: |
+          tflint --init --config="$(pwd)/.tflint.hcl"
+          tflint --recursive --config="$(pwd)/.tflint.hcl"
+
+      - name: Run Trivy config scan
+        id: trivy
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: "config"
+          scan-ref: "terraform"
+          format: "table"
+          severity: "HIGH,CRITICAL"
+          exit-code: "1"
+          trivyignores: ".trivyignore.yaml"
+
+      # plan ロールは ReadOnlyAccess + state バケット読み取り + .tflock のみ許可。
+      # job に environment を付けないことで OIDC sub が pull_request になる。
+      - name: Configure AWS credentials (OIDC plan role)
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: arn:aws:iam::663442447240:role/pf-dev-gha-plan
+          aws-region: ${{ env.AWS_REGION }}
+          role-session-name: gha-plan-pr-${{ github.event.pull_request.number }}
+
+      - name: Terraform init / validate / plan (global/dev)
+        id: plan_global
+        working-directory: terraform/global/dev
+        shell: bash
+        run: |
+          set -euo pipefail
+          terraform init -input=false -no-color
+          terraform validate -no-color
+          terraform plan -input=false -no-color | tee /tmp/plan-global-dev.txt
+
+      - name: Terraform init / validate / plan (envs/dev)
+        id: plan_envs
+        working-directory: terraform/envs/dev
+        shell: bash
+        run: |
+          set -euo pipefail
+          terraform init -input=false -no-color
+          terraform validate -no-color
+          terraform plan -input=false -no-color -var="enable_reachability_check=false" | tee /tmp/plan-envs-dev.txt
+
+      - name: Post or update PR comment
+        if: always() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        uses: actions/github-script@v9
+        env:
+          OUTCOME_GITLEAKS: ${{ steps.gitleaks.outcome }}
+          OUTCOME_FMT: ${{ steps.fmt.outcome }}
+          OUTCOME_TFLINT: ${{ steps.tflint.outcome }}
+          OUTCOME_TRIVY: ${{ steps.trivy.outcome }}
+          OUTCOME_PLAN_GLOBAL: ${{ steps.plan_global.outcome }}
+          OUTCOME_PLAN_ENVS: ${{ steps.plan_envs.outcome }}
+        with:
+          script: |
+            const fs = require('fs');
+            const marker = '<!-- terraform-plan-comment -->';
+
+            const badge = (outcome) => {
+              if (outcome === 'success') return '✅ success';
+              if (outcome === 'failure') return '❌ failure';
+              if (outcome === 'skipped') return '⏭️ skipped';
+              return `⚠️ ${outcome || 'unknown'}`;
+            };
+
+            const readPlan = (filePath, maxLen) => {
+              if (!fs.existsSync(filePath)) return '(not executed)';
+              const text = fs.readFileSync(filePath, 'utf8').trim();
+              if (text.length <= maxLen) return text;
+              return text.slice(0, maxLen) + '\n... (truncated; see Actions log for full output)';
+            };
+
+            const globalPlan = readPlan('/tmp/plan-global-dev.txt', 12000);
+            const envsPlan = readPlan('/tmp/plan-envs-dev.txt', 40000);
+
+            const body = [
+              marker,
+              '### Terraform Plan & Security Checks',
+              '',
+              '| Check | Status |',
+              '| --- | --- |',
+              `| Gitleaks (full history) | ${badge(process.env.OUTCOME_GITLEAKS)} |`,
+              `| \`terraform fmt\` | ${badge(process.env.OUTCOME_FMT)} |`,
+              `| TFLint | ${badge(process.env.OUTCOME_TFLINT)} |`,
+              `| Trivy config (HIGH/CRITICAL) | ${badge(process.env.OUTCOME_TRIVY)} |`,
+              `| \`global/dev\` validate & plan | ${badge(process.env.OUTCOME_PLAN_GLOBAL)} |`,
+              `| \`envs/dev\` validate & plan | ${badge(process.env.OUTCOME_PLAN_ENVS)} |`,
+              '',
+              '<details><summary><code>terraform/global/dev</code> plan output</summary>',
+              '',
+              '```hcl',
+              globalPlan,
+              '```',
+              '</details>',
+              '',
+              '<details><summary><code>terraform/envs/dev</code> plan output</summary>',
+              '',
+              '```hcl',
+              envsPlan,
+              '```',
+              '</details>',
+              '',
+              `_Workflow run: [#${context.runNumber}](${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId})_`
+            ].join('\n');
+
+            const { data: comments } = await github.rest.issues.listComments({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+            });
+
+            const existing = comments.find(
+              (c) => c.user.type === 'Bot' && c.body && c.body.includes(marker)
+            );
+
+            if (existing) {
+              await github.rest.issues.updateComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                comment_id: existing.id,
+                body,
+              });
+            } else {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: context.issue.number,
+                body,
+              });
+            }

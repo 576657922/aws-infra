@@ -1,0 +1,17 @@
+# Trivy config スキャンの意図的な例外定義（ファイル単位でスコープを限定）
+# 新規リソースで同じルールに違反した場合は引き続き CI で失敗させる。
+misconfigurations:
+  - id: AVD-AWS-0104
+    paths:
+      - envs/dev/reachability.tf
+    statement: >-
+      Step 1 の VPC Reachability Analyzer 探針 ENI 専用セキュリティグループ。
+      経路表のみを検証するため一時的に 0.0.0.0/0 へのアウトバウンドを許可しており、
+      通常運用時（enable_reachability_check=false）は作成されない。
+  - id: AVD-AWS-0132
+    paths:
+      - modules/account-bootstrap/state_bucket.tf
+      - modules/network/flow_logs.tf
+    statement: >-
+      tfstate バケットおよび dev の VPC Flow Logs バケットは、
+      KMS CMK の月額課金・削除待ち期間(7日)を避けるため意図的に SSE-S3 (AES256) を採用。

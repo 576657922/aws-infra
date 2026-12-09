@@ -1,0 +1,137 @@
+name: Terraform Apply
+
+on:
+  workflow_dispatch:
+    inputs:
+      env:
+        description: "対象環境（prod は GitHub Environment の手動承認が必要）"
+        type: choice
+        required: true
+        default: "dev"
+        options:
+          - dev
+          - prod
+      target:
+        description: "対象レイヤー（envs: 一時環境 / global: 常駐層）"
+        type: choice
+        required: true
+        default: "envs"
+        options:
+          - envs
+          - global
+      enable_reachability_check:
+        description: "envs 適用時に VPC Reachability Analyzer を実行するか（約 $0.1/回）"
+        type: boolean
+        required: false
+        default: false
+  # 普段 dev は destroy 済みのため、リポジトリ変数 DEV_ENV_ACTIVE=true のときだけ
+  # main マージ時に envs/dev を自動適用する（誤課金防止）。
+  push:
+    branches:
+      - main
+    paths:
+      - "terraform/**"
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: terraform-state-${{ github.event_name == 'workflow_dispatch' && inputs.env || 'dev' }}-${{ github.event_name == 'workflow_dispatch' && inputs.target || 'envs' }}
+  # apply の途中キャンセルは state 不整合・孤立リソースの原因になるため禁止
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: ap-northeast-1
+  TERRAFORM_VERSION: "1.17.2"
+  TF_IN_AUTOMATION: "true"
+  TF_VAR_prefix: "pf"
+
+jobs:
+  terraform-apply:
+    name: Apply (${{ github.event_name == 'workflow_dispatch' && inputs.target || 'envs' }}/${{ github.event_name == 'workflow_dispatch' && inputs.env || 'dev' }})
+    if: github.event_name == 'workflow_dispatch' || vars.DEV_ENV_ACTIVE == 'true'
+    runs-on: ubuntu-latest
+    # environment を指定することで OIDC の sub が environment:dev / environment:prod になる。
+    # bootstrap 側の信頼ポリシーと完全一致させる設計。
+    environment: ${{ github.event_name == 'workflow_dispatch' && inputs.env || 'dev' }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Resolve target environment parameters
+        id: cfg
+        env:
+          TARGET_ENV: ${{ github.event_name == 'workflow_dispatch' && inputs.env || 'dev' }}
+          TARGET_LAYER: ${{ github.event_name == 'workflow_dispatch' && inputs.target || 'envs' }}
+          REACHABLE: ${{ github.event_name == 'workflow_dispatch' && inputs.enable_reachability_check || false }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          WORK_DIR="terraform/${TARGET_LAYER}/${TARGET_ENV}"
+
+          if [ ! -d "${WORK_DIR}" ]; then
+            echo "::error::Directory ${WORK_DIR} does not exist yet."
+            exit 1
+          fi
+
+          if [ "${TARGET_ENV}" = "dev" ]; then
+            ACCOUNT_ID="663442447240"
+          elif [ "${TARGET_ENV}" = "prod" ]; then
+            ACCOUNT_ID="016698545429"
+          else
+            echo "::error::Unsupported env: ${TARGET_ENV}"
+            exit 1
+          fi
+
+          echo "env=${TARGET_ENV}" >> "$GITHUB_OUTPUT"
+          echo "layer=${TARGET_LAYER}" >> "$GITHUB_OUTPUT"
+          echo "work_dir=${WORK_DIR}" >> "$GITHUB_OUTPUT"
+          echo "account_id=${ACCOUNT_ID}" >> "$GITHUB_OUTPUT"
+          echo "reachable=${REACHABLE}" >> "$GITHUB_OUTPUT"
+          echo "role_arn=arn:aws:iam::${ACCOUNT_ID}:role/pf-${TARGET_ENV}-gha-apply" >> "$GITHUB_OUTPUT"
+
+      - name: Configure AWS credentials (OIDC apply role)
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ steps.cfg.outputs.role_arn }}
+          aws-region: ${{ env.AWS_REGION }}
+          role-session-name: gha-apply-${{ steps.cfg.outputs.env }}-${{ github.run_id }}
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: ${{ env.TERRAFORM_VERSION }}
+          terraform_wrapper: false
+
+      - name: Terraform init & apply
+        working-directory: ${{ steps.cfg.outputs.work_dir }}
+        env:
+          TF_VAR_account_id: ${{ steps.cfg.outputs.account_id }}
+          TARGET_LAYER: ${{ steps.cfg.outputs.layer }}
+          WORK_DIR: ${{ steps.cfg.outputs.work_dir }}
+          ACCOUNT_ID: ${{ steps.cfg.outputs.account_id }}
+          REACHABLE: ${{ steps.cfg.outputs.reachable }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          terraform init -input=false -no-color
+          terraform validate -no-color
+
+          EXTRA_ARGS=()
+          if [ "${TARGET_LAYER}" = "envs" ]; then
+            EXTRA_ARGS+=("-var=enable_reachability_check=${REACHABLE}")
+          fi
+
+          terraform apply -input=false -no-color -auto-approve "${EXTRA_ARGS[@]}"
+
+          {
+            echo "### Terraform Apply Completed"
+            echo ""
+            echo "- Target: \`${WORK_DIR}\`"
+            echo "- Account: \`${ACCOUNT_ID}\`"
+            echo ""
+            echo '```hcl'
+            terraform output -no-color
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
