@@ -1,0 +1,236 @@
+name: App Deploy (ECR & ECS)
+
+on:
+  workflow_dispatch:
+    inputs:
+      env:
+        description: "対象環境"
+        type: choice
+        required: true
+        default: "dev"
+        options:
+          - dev
+          - prod
+      image_tag:
+        description: "デプロイ済みイメージのタグを指定（空欄なら現在の commit SHA で ARM64 ビルド＆プッシュ）"
+        type: string
+        required: false
+        default: ""
+      fault_db_500:
+        description: "FAULT_DB_500 環境変数（Step 12 の異常バージョン回帰デモ用）"
+        type: choice
+        required: true
+        default: "false"
+        options:
+          - "false"
+          - "true"
+      push_only:
+        description: "ECR へのビルド＆プッシュのみ実行し ECS 更新をスキップ（dev 環境停止中の検証用）"
+        type: boolean
+        required: false
+        default: false
+  # app/ 更新時、DEV_ENV_ACTIVE=true の間だけ dev へ自動ビルド＆デプロイする
+  push:
+    branches:
+      - main
+    paths:
+      - "app/**"
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: app-deploy-${{ github.event_name == 'workflow_dispatch' && inputs.env || 'dev' }}
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: ap-northeast-1
+
+jobs:
+  deploy:
+    name: Build & Deploy (${{ github.event_name == 'workflow_dispatch' && inputs.env || 'dev' }})
+    if: github.event_name == 'workflow_dispatch' || vars.DEV_ENV_ACTIVE == 'true'
+    runs-on: ubuntu-latest
+    environment: ${{ github.event_name == 'workflow_dispatch' && inputs.env || 'dev' }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Resolve deploy parameters
+        id: cfg
+        env:
+          TARGET_ENV: ${{ github.event_name == 'workflow_dispatch' && inputs.env || 'dev' }}
+          CUSTOM_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.image_tag || '' }}
+          FAULT_FLAG: ${{ github.event_name == 'workflow_dispatch' && inputs.fault_db_500 || 'false' }}
+          PUSH_ONLY: ${{ github.event_name == 'workflow_dispatch' && inputs.push_only || false }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          if [ "${TARGET_ENV}" = "dev" ]; then
+            ACCOUNT_ID="663442447240"
+          elif [ "${TARGET_ENV}" = "prod" ]; then
+            ACCOUNT_ID="016698545429"
+          else
+            echo "::error::Unsupported env: ${TARGET_ENV}"
+            exit 1
+          fi
+
+          SHORT_SHA="${GITHUB_SHA::7}"
+          if [ -n "${CUSTOM_TAG}" ]; then
+            IMAGE_TAG="${CUSTOM_TAG}"
+            SHOULD_BUILD="false"
+          else
+            IMAGE_TAG="${SHORT_SHA}"
+            SHOULD_BUILD="true"
+          fi
+
+          echo "env=${TARGET_ENV}" >> "$GITHUB_OUTPUT"
+          echo "account_id=${ACCOUNT_ID}" >> "$GITHUB_OUTPUT"
+          echo "role_arn=arn:aws:iam::${ACCOUNT_ID}:role/pf-${TARGET_ENV}-gha-apply" >> "$GITHUB_OUTPUT"
+          echo "ecr_repo=pf-${TARGET_ENV}-app" >> "$GITHUB_OUTPUT"
+          echo "ecs_cluster=pf-${TARGET_ENV}-cluster" >> "$GITHUB_OUTPUT"
+          echo "ecs_service=pf-${TARGET_ENV}-app" >> "$GITHUB_OUTPUT"
+          echo "task_family=pf-${TARGET_ENV}-app" >> "$GITHUB_OUTPUT"
+          echo "image_tag=${IMAGE_TAG}" >> "$GITHUB_OUTPUT"
+          echo "should_build=${SHOULD_BUILD}" >> "$GITHUB_OUTPUT"
+          echo "fault_db_500=${FAULT_FLAG}" >> "$GITHUB_OUTPUT"
+          echo "push_only=${PUSH_ONLY}" >> "$GITHUB_OUTPUT"
+
+      - name: Configure AWS credentials (OIDC apply role)
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ steps.cfg.outputs.role_arn }}
+          aws-region: ${{ env.AWS_REGION }}
+          role-session-name: gha-app-deploy-${{ steps.cfg.outputs.env }}-${{ github.run_id }}
+
+      - name: Login to Amazon ECR
+        id: login-ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      # ECR は IMMUTABLE タグ設定のため、同一 SHA タグが既に存在すれば再ビルドをスキップして冪等に保つ
+      - name: Check if image tag already exists in ECR
+        id: check-ecr
+        env:
+          ECR_REPO: ${{ steps.cfg.outputs.ecr_repo }}
+          IMAGE_TAG: ${{ steps.cfg.outputs.image_tag }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if aws ecr describe-images \
+            --repository-name "${ECR_REPO}" \
+            --image-ids "imageTag=${IMAGE_TAG}" \
+            --region "${AWS_REGION}" >/dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Fail if specified image_tag is missing in ECR
+        if: steps.cfg.outputs.should_build == 'false' && steps.check-ecr.outputs.exists == 'false'
+        env:
+          ECR_REPO: ${{ steps.cfg.outputs.ecr_repo }}
+          IMAGE_TAG: ${{ steps.cfg.outputs.image_tag }}
+        shell: bash
+        run: |
+          echo "::error::Specified image tag '${IMAGE_TAG}' was not found in ECR repository '${ECR_REPO}'."
+          exit 1
+
+      # Fargate タスクは ARM64 (Graviton) で稼働するため QEMU + Buildx で linux/arm64 をビルドする
+      - name: Set up QEMU
+        if: steps.cfg.outputs.should_build == 'true' && steps.check-ecr.outputs.exists == 'false'
+        uses: docker/setup-qemu-action@v4
+
+      - name: Set up Docker Buildx
+        if: steps.cfg.outputs.should_build == 'true' && steps.check-ecr.outputs.exists == 'false'
+        uses: docker/setup-buildx-action@v4
+
+      - name: Build and push linux/arm64 image to ECR
+        if: steps.cfg.outputs.should_build == 'true' && steps.check-ecr.outputs.exists == 'false'
+        uses: docker/build-push-action@v7
+        with:
+          context: ./app
+          file: ./app/Dockerfile
+          platforms: linux/arm64
+          push: true
+          provenance: false
+          sbom: false
+          tags: ${{ steps.login-ecr.outputs.registry }}/${{ steps.cfg.outputs.ecr_repo }}:${{ steps.cfg.outputs.image_tag }}
+
+      - name: Render updated ECS task definition
+        if: steps.cfg.outputs.push_only != 'true'
+        id: render-td
+        env:
+          ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+          ECR_REPO: ${{ steps.cfg.outputs.ecr_repo }}
+          IMAGE_TAG: ${{ steps.cfg.outputs.image_tag }}
+          TASK_FAMILY: ${{ steps.cfg.outputs.task_family }}
+          FAULT_FLAG: ${{ steps.cfg.outputs.fault_db_500 }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          IMAGE_URI="${ECR_REGISTRY}/${ECR_REPO}:${IMAGE_TAG}"
+
+          aws ecs describe-task-definition \
+            --task-definition "${TASK_FAMILY}" \
+            --region "${AWS_REGION}" \
+            --query 'taskDefinition' > /tmp/current-td.json
+
+          jq \
+            --arg img "$IMAGE_URI" \
+            --arg fault "$FAULT_FLAG" \
+            'del(
+              .taskDefinitionArn,
+              .revision,
+              .status,
+              .requiresAttributes,
+              .compatibilities,
+              .registeredAt,
+              .registeredBy
+            )
+            | .containerDefinitions |= map(
+                if .name == "app" then
+                  .image = $img
+                  | .environment = ((.environment // []) | map(select(.name != "FAULT_DB_500")) + [{name: "FAULT_DB_500", value: $fault}])
+                else
+                  .
+                end
+              )' /tmp/current-td.json > /tmp/new-td.json
+
+          echo "image_uri=${IMAGE_URI}" >> "$GITHUB_OUTPUT"
+
+      - name: Deploy new task definition to ECS service
+        if: steps.cfg.outputs.push_only != 'true'
+        id: deploy-ecs
+        uses: aws-actions/amazon-ecs-deploy-task-definition@v2
+        with:
+          task-definition: /tmp/new-td.json
+          service: ${{ steps.cfg.outputs.ecs_service }}
+          cluster: ${{ steps.cfg.outputs.ecs_cluster }}
+          wait-for-service-stability: true
+
+      - name: Write deploy summary
+        env:
+          TARGET_ENV: ${{ steps.cfg.outputs.env }}
+          ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+          ECR_REPO: ${{ steps.cfg.outputs.ecr_repo }}
+          IMAGE_TAG: ${{ steps.cfg.outputs.image_tag }}
+          REUSED_TAG: ${{ steps.check-ecr.outputs.exists }}
+          PUSH_ONLY: ${{ steps.cfg.outputs.push_only }}
+          FAULT_FLAG: ${{ steps.cfg.outputs.fault_db_500 }}
+          TD_ARN: ${{ steps.deploy-ecs.outputs.task-definition-arn }}
+        shell: bash
+        run: |
+          {
+            echo "### App Deploy Summary"
+            echo ""
+            echo "- Environment: \`${TARGET_ENV}\`"
+            echo "- Image: \`${ECR_REGISTRY}/${ECR_REPO}:${IMAGE_TAG}\`"
+            echo "- Reused existing ECR tag: \`${REUSED_TAG}\`"
+            echo "- Push only: \`${PUSH_ONLY}\`"
+            echo "- \`FAULT_DB_500\`: \`${FAULT_FLAG}\`"
+            if [ "${PUSH_ONLY}" != "true" ]; then
+              echo "- Task Definition ARN: \`${TD_ARN}\`"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"

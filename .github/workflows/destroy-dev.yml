@@ -1,0 +1,77 @@
+name: Destroy Dev Environment
+
+on:
+  workflow_dispatch:
+  # 消し忘れによる夜間課金を防ぐ安全ネット（UTC 17:00 = JST 02:00 毎日実行）
+  # 一時的に止めたい場合はリポジトリ変数 SKIP_NIGHTLY_DESTROY=true を設定する。
+  schedule:
+    - cron: "0 17 * * *"
+
+permissions:
+  id-token: write
+  contents: read
+
+# terraform-apply.yml の envs/dev と同じ concurrency グループを使い、
+# apply と destroy の同時衝突を防ぐ。
+concurrency:
+  group: terraform-state-dev-envs
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: ap-northeast-1
+  TERRAFORM_VERSION: "1.17.2"
+  TF_IN_AUTOMATION: "true"
+  TF_VAR_prefix: "pf"
+  TF_VAR_account_id: "663442447240"
+
+jobs:
+  destroy-dev:
+    name: Destroy envs/dev (keep global/dev)
+    if: github.event_name == 'workflow_dispatch' || vars.SKIP_NIGHTLY_DESTROY != 'true'
+    runs-on: ubuntu-latest
+    environment: dev
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Configure AWS credentials (OIDC apply role)
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: arn:aws:iam::663442447240:role/pf-dev-gha-apply
+          aws-region: ${{ env.AWS_REGION }}
+          role-session-name: gha-destroy-dev-${{ github.run_id }}
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: ${{ env.TERRAFORM_VERSION }}
+          terraform_wrapper: false
+
+      # envs/dev のみ削除する（global/dev の ECR・Route 53・ACM と bootstrap は絶対に触らない）
+      - name: Destroy envs/dev if resources exist
+        working-directory: terraform/envs/dev
+        shell: bash
+        run: |
+          set -euo pipefail
+          terraform init -input=false -no-color
+
+          RESOURCE_COUNT=$(terraform state list | wc -l | tr -d ' ')
+          if [ "${RESOURCE_COUNT}" = "0" ]; then
+            echo "envs/dev state is already empty; skipping destroy."
+            {
+              echo "### Destroy Dev Summary"
+              echo ""
+              echo "- Status: Already clean (0 resources in \`envs/dev\` state)."
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          echo "Found ${RESOURCE_COUNT} resources in envs/dev state. Running terraform destroy..."
+          terraform destroy -input=false -no-color -auto-approve -var="enable_reachability_check=false"
+
+          {
+            echo "### Destroy Dev Summary"
+            echo ""
+            echo "- Destroyed \`${RESOURCE_COUNT}\` resources in \`terraform/envs/dev\`."
+            echo "- \`terraform/global/dev\` and \`terraform/bootstrap/dev\` were untouched."
+          } >> "$GITHUB_STEP_SUMMARY"
