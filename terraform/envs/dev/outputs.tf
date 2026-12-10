@@ -62,3 +62,23 @@ output "cloudfront_domain_name" {
 output "waf_log_group_name" {
   value = module.edge.waf_log_group_name
 }
+
+output "monitoring_sns_topic_arn" {
+  value = module.monitoring.sns_topic_arn
+}
+
+output "monitoring_sns_topic_us_east_1_arn" {
+  value = module.monitoring.sns_topic_us_east_1_arn
+}
+
+output "monitoring_dashboard_name" {
+  value = module.monitoring.dashboard_name
+}
+
+output "monitoring_slack_channel_arn" {
+  value = module.monitoring.slack_channel_configuration_arn
+}
+
+output "monitoring_alarm_names" {
+  value = module.monitoring.alarm_names
+}
