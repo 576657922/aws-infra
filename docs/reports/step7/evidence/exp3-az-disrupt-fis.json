@@ -1,0 +1,55 @@
+{
+    "experiment": {
+        "id": "EXPtPpSHW185pvKduk",
+        "arn": "arn:aws:fis:ap-northeast-1:663442447240:experiment/EXPtPpSHW185pvKduk",
+        "experimentTemplateId": "EXT2Hs2ebZtFgbBW",
+        "roleArn": "arn:aws:iam::663442447240:role/pf-dev-fis-experiment",
+        "state": {
+            "status": "completed",
+            "reason": "Experiment completed."
+        },
+        "targets": {
+            "app-subnet": {
+                "resourceType": "aws:ec2:subnet",
+                "resourceArns": [
+                    "arn:aws:ec2:ap-northeast-1:663442447240:subnet/subnet-04f123b309e933e8d"
+                ],
+                "selectionMode": "ALL"
+            }
+        },
+        "actions": {
+            "disrupt-app-subnet": {
+                "actionId": "aws:network:disrupt-connectivity",
+                "description": "给目标子网临时换上全拒绝的 NACL，到时自动还原",
+                "parameters": {
+                    "duration": "PT5M",
+                    "scope": "all"
+                },
+                "targets": {
+                    "Subnets": "app-subnet"
+                },
+                "state": {
+                    "status": "completed",
+                    "reason": "Action was completed."
+                },
+                "startTime": "2026-12-11T16:33:06.368000+09:00",
+                "endTime": "2026-12-11T16:38:07.371000+09:00"
+            }
+        },
+        "stopConditions": [
+            {
+                "source": "aws:cloudwatch:alarm",
+                "value": "arn:aws:cloudwatch:ap-northeast-1:663442447240:alarm:pf-dev-fis-stop-error-rate"
+            }
+        ],
+        "creationTime": "2026-12-11T16:32:53.400000+09:00",
+        "startTime": "2026-12-11T16:32:53.718000+09:00",
+        "endTime": "2026-12-11T16:38:08.008000+09:00",
+        "tags": {},
+        "experimentOptions": {
+            "accountTargeting": "single-account",
+            "emptyTargetResolutionMode": "fail",
+            "actionsMode": "run-all"
+        }
+    }
+}

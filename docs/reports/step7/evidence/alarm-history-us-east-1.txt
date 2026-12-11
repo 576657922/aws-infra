@@ -1,0 +1,1 @@
+2026-12-11T16:02:29.791000+09:00	pf-dev-cf-5xx-rate	Alarm updated from INSUFFICIENT_DATA to OK
