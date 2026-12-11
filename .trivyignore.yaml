@@ -15,3 +15,10 @@ misconfigurations:
     statement: >-
       tfstate バケットおよび dev の VPC Flow Logs バケットは、
       KMS CMK の月額課金・削除待ち期間(7日)を避けるため意図的に SSE-S3 (AES256) を採用。
+  - id: AVD-AWS-0095
+    paths:
+      - modules/monitoring/sns_chatbot.tf
+    statement: >-
+      CloudWatch Alarm は AWS マネージドキー (alias/aws/sns) 暗号化 SNS トピックへの Publish に非対応。
+      dev 一時層では毎日 destroy するため 2 リージョン分の KMS CMK（7日削除待ち・月額課金）を意図的に作成せず、
+      本番 (prod) 運用時は global/prod の常駐 CMK（cloudwatch.amazonaws.com 許可ポリシー付き）を利用する設計。

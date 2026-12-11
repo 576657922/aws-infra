@@ -1,2 +1,6 @@
 prefix     = "pf"
 account_id = "663442447240"
+
+# 可选：在 AWS 控制台（Amazon Q Developer → Chat applications）完成 Slack Workspace 授权后填写
+# slack_workspace_id = "T0XXXXXXXXX"
+# slack_channel_id   = "C0XXXXXXXXX"
