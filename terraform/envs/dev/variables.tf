@@ -47,3 +47,15 @@ variable "waf_rate_limit" {
   type        = number
   default     = 1000
 }
+
+variable "slack_workspace_id" {
+  description = "Slack Workspace ID（T0XXXXXXX）；留空跳过 Slack 绑定，本地实操填进不入库的 terraform.tfvars"
+  type        = string
+  default     = ""
+}
+
+variable "slack_channel_id" {
+  description = "Slack Channel ID（C0XXXXXXX）；留空跳过 Slack 绑定"
+  type        = string
+  default     = ""
+}

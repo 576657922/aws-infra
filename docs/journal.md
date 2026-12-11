@@ -108,3 +108,40 @@
 - **調査手順**: `gh auth status` で現在のトークンスコープを確認。またローカルで `trivy config --report summary` を実行し、全検出箇所を一覧化して設計意図と照合した。
 - **対応**: ① `gh auth refresh -h github.com -s workflow` で必要スコープを付与してプッシュ。② ルール全体を無効化するのではなく、リポジトリルートに `.trivyignore.yaml` を配置して該当 3 ファイルのパスと理由（`statement`）を明示限定し、新規コードの違反は引き続き CI で遮断する構成にした。
 - **学び**: CI のセキュリティゲートは「全部緩めて通す」のではなく、意図的な例外だけパス単位・理由付きで管理することで監査性と開発速度を両立できる。
+
+### 2026-12-10 | Step 6 | 全タスク停止で `HealthyHostCount` のデータポイント自体が消える（`breaching` で検知）
+
+- **現象**: `aws ecs update-service --desired-count 0` で全タスクを止めたところ、ダッシュボードの `HealthyHostCount` の線が 0 に下がるのではなく、途中で途切れた。
+- **原因**: ターゲットグループに登録されたターゲットが 0 台になると、ALB は `HealthyHostCount` のデータポイントを送らなくなる。既定の `treat_missing_data = "missing"` のままだと、アラームは `INSUFFICIENT_DATA` になり、`ALARM` にならない。
+- **調査手順**: `describe-alarms` の `StateUpdatedTimestamp` と、Slack に届いたカードの `StateReason` を確認した。
+- **対応**: 設計段階で `HealthyHostCount < 1` だけ `breaching` にしていた。障害注入後 9 分 46 秒（16:59:33 JST）に `ALARM` になった。Slack のカードには `no datapoints were received for 2 periods and 2 missing datapoints were treated as [Breaching]` と表示された。
+- **学び**: 「0 になる」と「データが来ない」は別物。止まったときに値が出なくなるメトリクスは、欠損データを異常として扱わないと、全停止という一番大きな障害で鳴らない。
+
+### 2026-12-10 | Step 6 | 同じ障害でもアラームごとに検知時間が大きく違った
+
+- **現象**: `desired_count = 0`（16:49:47 JST）の障害注入に対して、`ALARM` になるまでの時間が `HTTPCode_ELB_5XX_Count` 4 分 48 秒、CloudFront `5xxErrorRate` 6 分 27 秒、`HealthyHostCount < 1` 9 分 46 秒とばらついた。なお、注入後 37 秒の最初の計測時点で、すでに 503 が返っていた。
+- **原因（推定）**: 5xx 系は 5 秒ごとに送ったリクエストから、すぐにエラー件数のデータが作られる。一方 `HealthyHostCount` は「データが来ない」ことで判定するため、遅れて届くデータを待つ分、判定が遅くなると考えられる。CloudFront は `us-east-1` へのメトリクス送信に時間がかかる。
+- **対応**: 設計は変えずに、実測値を報告書に記録した。
+- **学び**: リクエストがある時間帯は 5xx 系が先に鳴り、リクエストがない夜間は `breaching` の `HealthyHostCount` が最後の砦になる。2 種類のアラームでお互いを補う構成になっている。検知を速めるには評価期間を短くするが、誤報が増えるので、目標とする検知時間を先に決める必要がある。
+
+### 2026-12-10 | Step 6 | 環境の初回構築直後にアラームが発報する
+
+- **現象**: `terraform apply` の直後、障害を起こす前に `pf-dev-alb-healthy-hosts-low`（16:34 JST）などが Slack に `ALARM` として届いた。`pf-dev-ecs-running-below-desired` も 16:39:44 JST に `ALARM → OK` と遷移した。
+- **原因**: アラームはタスクの起動やターゲット登録より先に作られる。タスクが `RUNNING` になるまでの数分間は、ターゲット 0 台・稼働タスク不足の状態になる。
+- **対応**: 想定どおりの動作として扱い、検証では全アラームが `OK` になってから障害を注入した。
+- **学び**: 構築直後のアラームは誤報ではなく、設計どおり鳴っている証拠でもある（`running-below-desired` の Metric Math が実際に動くことも、ここで確認できた）。Step 12 の Blue/Green では、デプロイ前に関連アラームが `OK` であることを確認する手順を入れる。
+
+### 2026-12-10 | Step 6 | タスクを起動失敗させても `RunningTaskCount < DesiredTaskCount` が発報しなかった（未解決）
+
+- **現象**: 存在しないイメージタグ（`nonexistent-step6-test`）を指定したタスク定義 `pf-dev-app:4` を登録し、`desired_count = 0` の状態から `--task-definition pf-dev-app --desired-count 2` で更新した。サービスのイベントには `CannotPullContainerError` が繰り返し出たが、`describe-services` は `running: 2` を返し、アラームは `OK` のままだった。
+- **原因**: 未解明。サービスのタスク定義は `:4` のままで、ロールバックしたようには見えない。また `registered 2 targets` のイベントが起動失敗より前に出ており、どのタスクが登録されたのかが分からない。調査する前に環境を `destroy` してしまった。
+- **調査手順（次回）**: `describe-services` の `deployments` 配列で、デプロイごとの `taskDefinition`・`runningCount`・`rolloutState` を確認する。`describe-tasks` で `RUNNING` のタスクがどのリビジョンかを確認する。
+- **対応**: Step 7 の障害試験で再検証する。CLI で登録した `pf-dev-app:4` は Terraform の管理外なので、`aws ecs deregister-task-definition` で登録解除する。
+- **学び**: 期待した結果が出なかったとき、その場の推測で説明を付けない。環境を消す前に、判断に必要な情報（今回は `deployments` 配列）を取っておく。
+
+### 2026-12-10 | Step 6 | コンソールのリージョン違いと、`destroy` 中の DNS 解決失敗
+
+- **現象**: ① CloudWatch コンソールでアラームが 1 本も表示されなかった。② `terraform destroy` の途中で `lookup sns.ap-northeast-1.amazonaws.com: no such host` が出て止まった。
+- **原因**: ① コンソール右上のリージョンが「米国 (オハイオ)」になっていた。CloudWatch のアラームとダッシュボードはリージョンごとのリソース。② ローカルのネットワーク（DNS）が一時的に不安定になった。AWS 側の問題ではない。
+- **対応**: ① 東京に切り替えて確認した。CloudFront のアラームを見るときは `us-east-1` に切り替える。② ネットワークの回復を確認してから `destroy` を再実行し、`Resources: 90 destroyed` で完了した。
+- **学び**: 2 リージョン構成では、コンソールで「何もない」ときにまずリージョンを疑う。Terraform は途中で止まっても再実行すれば続きから処理されるので、慌てて state を触らない。

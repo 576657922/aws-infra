@@ -93,3 +93,26 @@ module "edge" {
   acm_certificate_arn   = data.aws_acm_certificate.dev.arn
   waf_rate_limit        = var.waf_rate_limit
 }
+
+module "monitoring" {
+  source = "../../modules/monitoring"
+
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+
+  prefix                     = var.prefix
+  env                        = "dev"
+  cloudfront_distribution_id = module.edge.cloudfront_distribution_id
+  alb_arn_suffix             = module.ecs.alb_arn_suffix
+  target_group_arn_suffix    = module.ecs.target_group_arn_suffix
+  ecs_cluster_name           = module.ecs.cluster_name
+  ecs_service_name           = module.ecs.service_name
+  ecs_log_group_name         = module.ecs.log_group_name
+  waf_log_group_name         = module.edge.waf_log_group_name
+  db_instance_identifier     = module.database.db_instance_identifier
+
+  slack_workspace_id = var.slack_workspace_id
+  slack_channel_id   = var.slack_channel_id
+}
