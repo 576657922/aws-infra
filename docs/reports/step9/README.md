@@ -5,7 +5,7 @@
 - 実験: Step 7 の実験 3「単一 AZ の分断」と同じ FIS テンプレート（`aws:network:disrupt-connectivity`、`pf-dev-app-apne1-az1`＝`ap-northeast-1c` の private-app サブネット、`scope = all`、5 分間）
 - FIS 実験 ID: `EXPp6Q6oi9x9H1CFyc`（アクション実行 19:26:06.1〜19:31:07.3 JST）
 - 計測: k6 `probe.js`（`/health` と `POST /db` を各 5 rps、タイムアウト 10 秒）、`curl /health` を 2 秒ごと（タイムアウト 5 秒）、CloudWatch アラーム履歴、Slack `#aws-alerts-dev`
-- 動画: `demo.mp4`（1920×1080、約 2 分 30 秒）。容量が大きいためリポジトリには含めない
+- 動画: `demo.mp4`（1920×1080、約 2 分 30 秒）。ファイルはリポジトリに含めず、GitHub の添付として公開: https://github.com/user-attachments/assets/ea76696e-6d6a-4466-9092-b8fbcdcbb867
 
 ![デモ動画の 1 コマ（ALARM 受信直後）](demo-frame.png)
 

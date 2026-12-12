@@ -4,7 +4,9 @@
 > 「作って終わり」ではなく、**障害を実際に注入して復旧時間を測り、見つかった問題を直して再試験**するところまでやっています。
 > 第 1 フェーズ（dev 環境での構築と検証）は完了。第 2 フェーズ（prod 上線・マルチアカウント統制）は進行中です。
 
-🎬 デモ動画（2〜3 分、障害注入 → Slack 通知 → 自動復旧）: _準備中_
+🎬 デモ動画（約 2 分 30 秒、AZ 障害注入 → Slack 通知 → 自動復旧）。試験記録は [docs/reports/step9](docs/reports/step9/README.md)
+
+https://github.com/user-attachments/assets/ea76696e-6d6a-4466-9092-b8fbcdcbb867
 
 ![構成図](docs/architecture/architecture.png)
 
