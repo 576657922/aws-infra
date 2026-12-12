@@ -1,25 +1,25 @@
 output "sns_topic_arn" {
-  description = "东京区域告警 SNS Topic ARN（ALB / ECS / RDS）"
+  description = "東京リージョンのアラーム用 SNS トピック ARN（ALB / ECS / RDS）"
   value       = aws_sns_topic.alerts.arn
 }
 
 output "sns_topic_us_east_1_arn" {
-  description = "us-east-1 告警 SNS Topic ARN（CloudFront）"
+  description = "us-east-1 のアラーム用 SNS トピック ARN（CloudFront）"
   value       = aws_sns_topic.alerts_us_east_1.arn
 }
 
 output "dashboard_name" {
-  description = "CloudWatch 总览 Dashboard 名称"
+  description = "CloudWatch 全体ダッシュボード名"
   value       = aws_cloudwatch_dashboard.overview.dashboard_name
 }
 
 output "slack_channel_configuration_arn" {
-  description = "Amazon Q Developer in chat applications Slack 频道配置 ARN（未传 Slack ID 时为 null）"
+  description = "Amazon Q Developer in chat applications の Slack チャネル設定 ARN（Slack ID 未指定なら null）"
   value       = local.enable_slack ? aws_chatbot_slack_channel_configuration.alerts[0].chat_configuration_arn : null
 }
 
 output "alarm_names" {
-  description = "本模块创建的全部 12 条告警名称（供 Step 7 FIS stop condition 或排查脚本引用）"
+  description = "このモジュールが作るアラーム 12 本の名前（Step 7 の FIS 停止条件や調査スクリプト用）"
   value = {
     cloudfront_5xx            = aws_cloudwatch_metric_alarm.cloudfront_5xx.alarm_name
     alb_elb_5xx               = aws_cloudwatch_metric_alarm.alb_elb_5xx.alarm_name
@@ -37,11 +37,11 @@ output "alarm_names" {
 }
 
 output "alb_elb_5xx_alarm_arn" {
-  description = "ALB ELB 5xx 告警 ARN（预留给 Step 7 FIS stop condition / Step 12 回滚）"
+  description = "ALB ELB 5xx アラームの ARN（Step 7 の FIS 停止条件 / Step 12 のロールバック用）"
   value       = aws_cloudwatch_metric_alarm.alb_elb_5xx.arn
 }
 
 output "alb_target_5xx_alarm_arn" {
-  description = "ALB Target 5xx 告警 ARN（预留给 Step 12 Blue/Green 自动回滚）"
+  description = "ALB Target 5xx アラームの ARN（Step 12 の Blue/Green 自動ロールバック用）"
   value       = aws_cloudwatch_metric_alarm.alb_target_5xx.arn
 }

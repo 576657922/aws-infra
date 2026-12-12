@@ -1,6 +1,6 @@
-# 停止条件：ALB 5xx 占比连续 2 分钟超过阈值，就让 FIS 立刻中止实验并还原。
-# 阈值故意比监控告警高很多：实验本来就会制造少量错误，那是我们要观察的；
-# 只有"错得离谱"时才踩刹车。
+# 停止条件: ALB の 5xx の割合が 2 分連続で閾値を超えたら、FIS が実験をすぐ中止して元に戻す。
+# 閾値は監視用アラームよりかなり高くしている。実験では多少のエラーが出るのが前提で、それを観察したいため。
+# 明らかに異常なときだけ止める。
 resource "aws_cloudwatch_metric_alarm" "stop" {
   alarm_name          = "${local.name}-fis-stop-error-rate"
   alarm_description   = "[FIS stop condition] ALB 5xx rate > ${var.stop_error_rate_threshold}% for 2 min"

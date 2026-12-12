@@ -2,14 +2,14 @@ locals {
   name = "${var.prefix}-dev"
 }
 
-# 私有镜像仓库：三个标配安全与成本设置
+# プライベートなイメージリポジトリ。セキュリティとコストの基本設定 3 つ
 resource "aws_ecr_repository" "app" {
   name = "${local.name}-app"
 
-  # 1. 标签不可变：同一个版本号（如 v0.1.0 或 git SHA）不允许覆盖，便于审计和回滚
+  # 1. タグ不変: 同じタグ（v0.1.0 や git SHA）の上書きを禁止し、監査とロールバックをしやすくする
   image_tag_mutability = "IMMUTABLE"
 
-  # 2. 推送时自动做漏洞扫描
+  # 2. push 時に脆弱性スキャン
   image_scanning_configuration {
     scan_on_push = true
   }
@@ -21,7 +21,7 @@ resource "aws_ecr_repository" "app" {
   tags = { Name = "${local.name}-app" }
 }
 
-# 3. 生命周期策略：自动清理未打标签的中间层和超过保留数的旧镜像，防止存储费堆积
+# 3. ライフサイクルポリシー: タグなしイメージと保持数を超えた古いイメージを自動削除し、保存料金を抑える
 resource "aws_ecr_lifecycle_policy" "app" {
   repository = aws_ecr_repository.app.name
 

@@ -1,52 +1,52 @@
 variable "prefix" {
-  description = "命名前缀，比如 pf"
+  description = "命名の接頭辞（例: pf）"
   type        = string
 }
 
 variable "env" {
-  description = "环境名：dev 或 prod"
+  description = "環境名: dev または prod"
   type        = string
 }
 
 variable "vpc_cidr" {
-  description = "VPC 的地址段，必须是 /16（子网按 /24 切）"
+  description = "VPC の CIDR。/16 で指定する（サブネットは /24 で切る）"
   type        = string
 
   validation {
     condition     = can(cidrhost(var.vpc_cidr, 0)) && endswith(var.vpc_cidr, "/16")
-    error_message = "vpc_cidr 要写成 /16，比如 10.10.0.0/16。"
+    error_message = "vpc_cidr は /16 で指定してください（例: 10.10.0.0/16）。"
   }
 }
 
 variable "az_ids" {
-  description = "用哪两个 AZ，写 AZ ID（不是 1a/1c 这种名字）"
+  description = "使う 2 つの AZ。AZ 名（1a / 1c）ではなく AZ ID で指定する"
   type        = list(string)
 
   validation {
     condition     = length(var.az_ids) == 2 && !contains(var.az_ids, "apne1-az3")
-    error_message = "az_ids 要正好 2 个，且不能用 apne1-az3（CloudFront VPC origin 不支持）。"
+    error_message = "az_ids はちょうど 2 つ、かつ apne1-az3 は不可（CloudFront VPC origins 非対応）。"
   }
 }
 
 variable "nat_gateway_count" {
-  description = "NAT 网关几台：1 = 两个 AZ 共用（省钱），2 = 每个 AZ 一台（高可用）"
+  description = "NAT Gateway の台数: 1 = 2 AZ で共用（低コスト）、2 = AZ ごとに 1 台（高可用）"
   type        = number
   default     = 1
 
   validation {
     condition     = contains([1, 2], var.nat_gateway_count)
-    error_message = "nat_gateway_count 只能是 1 或 2。"
+    error_message = "nat_gateway_count は 1 か 2 のみ指定できます。"
   }
 }
 
 variable "flow_log_retention_days" {
-  description = "Flow Logs 在 S3 里保留几天"
+  description = "Flow Logs を S3 に保存する日数"
   type        = number
   default     = 7
 }
 
 variable "flow_log_force_destroy" {
-  description = "destroy 时桶里有日志也照样删除。dev 用 true，prod 用 false"
+  description = "destroy 時にログが残っていてもバケットを削除する。dev は true、prod は false"
   type        = bool
   default     = false
 }

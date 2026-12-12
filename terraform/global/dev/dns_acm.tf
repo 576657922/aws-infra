@@ -1,7 +1,7 @@
 # ==============================================================================
-# 常驻层 DNS + ACM 证书：
-#   - 托管区放在 global/dev，不随 envs/dev 每日 destroy 删除，避免天天重配 NS 委任
-#   - ACM 证书建在 us-east-1（CloudFront 强制要求），DNS 验证自动续期、免费
+# 常駐層の DNS と ACM 証明書:
+#   - ホストゾーンは global/dev に置き、envs/dev の毎日の destroy で消えないようにする（NS 委任の再設定を避ける）
+#   - ACM 証明書は us-east-1（CloudFront の要件）。DNS 検証なので自動更新・無料
 # ==============================================================================
 
 resource "aws_route53_zone" "dev" {
@@ -17,7 +17,7 @@ resource "aws_acm_certificate" "dev" {
   domain_name       = var.domain_name
   validation_method = "DNS"
 
-  # 续期或重建证书时先签新的再删旧的，避免 CloudFront 断链
+  # 更新・再作成時は新しい証明書を先に作ってから古いものを消し、CloudFront が切れないようにする
   lifecycle {
     create_before_destroy = true
   }
@@ -25,7 +25,7 @@ resource "aws_acm_certificate" "dev" {
   tags = { Name = var.domain_name }
 }
 
-# 把 ACM 要求的 DNS 验证 CNAME 记录自动写进 Route 53
+# ACM が求める DNS 検証用 CNAME を Route 53 に自動登録
 resource "aws_route53_record" "acm_validation" {
   for_each = {
     for dvo in aws_acm_certificate.dev.domain_validation_options : dvo.domain_name => {
@@ -43,7 +43,7 @@ resource "aws_route53_record" "acm_validation" {
   allow_overwrite = true
 }
 
-# 等待 AWS 确认 DNS 记录生效并签发证书（首次还没在父域名填 NS 时用 -var enable_acm_validation=false 跳过等待）
+# DNS レコードが有効になり証明書が発行されるまで待つ（初回、親ドメインに NS 未登録なら -var enable_acm_validation=false で待たない）
 resource "aws_acm_certificate_validation" "dev" {
   count    = var.enable_acm_validation ? 1 : 0
   provider = aws.us_east_1

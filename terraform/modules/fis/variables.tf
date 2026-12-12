@@ -1,43 +1,43 @@
 variable "prefix" {
-  description = "项目前缀（如 pf）"
+  description = "命名の接頭辞（例: pf）"
   type        = string
 }
 
 variable "env" {
-  description = "环境名（dev / prod）"
+  description = "環境名（dev / prod）"
   type        = string
 }
 
-# ---------- 实验对象 ----------
+# ---------- 実験対象 ----------
 
 variable "ecs_cluster_name" {
-  description = "实验 1 要停任务的 ECS 集群"
+  description = "実験 1 でタスクを止める ECS クラスター"
   type        = string
 }
 
 variable "ecs_service_name" {
-  description = "实验 1 只停这个服务里的任务"
+  description = "実験 1 ではこのサービスのタスクだけを止める"
   type        = string
 }
 
 variable "db_instance_identifier" {
-  description = "实验 2 要切主的 RDS 实例（必须是 Multi-AZ 才有效）"
+  description = "実験 2 でフェイルオーバーさせる RDS インスタンス（Multi-AZ のみ有効）"
   type        = string
 }
 
 variable "app_subnet_ids" {
-  description = "private-app 子网 ID 列表（顺序和 az_ids 一致）"
+  description = "private-app サブネット ID のリスト（順序は az_ids と同じ）"
   type        = list(string)
 }
 
 variable "disrupt_az_index" {
-  description = "实验 3 断哪个 AZ 的 private-app 子网（0 = 第一个 AZ）"
+  description = "実験 3 で分断する AZ の private-app サブネット（0 = 1 つ目の AZ）"
   type        = number
   default     = 0
 }
 
 variable "disrupt_duration" {
-  description = "实验 3 断网持续多久（ISO 8601，PT5M = 5 分钟）"
+  description = "実験 3 の分断時間（ISO 8601。PT5M = 5 分）"
   type        = string
   default     = "PT5M"
 }
@@ -45,18 +45,18 @@ variable "disrupt_duration" {
 # ---------- 停止条件 ----------
 
 variable "alb_arn_suffix" {
-  description = "停止条件告警看哪个 ALB 的错误率"
+  description = "停止条件のアラームで見る ALB"
   type        = string
 }
 
 variable "stop_error_rate_threshold" {
-  description = "ALB 5xx 占全部请求的百分比，连续 2 分钟超过就中止实验"
+  description = "ALB の 5xx が全リクエストに占める割合（%）。2 分連続で超えたら実験を中止"
   type        = number
   default     = 50
 }
 
 variable "alarm_sns_topic_arn" {
-  description = "停止条件告警也发到 Slack（传 monitoring 模块的东京 SNS Topic）"
+  description = "停止条件のアラームも Slack に送る（monitoring モジュールの東京の SNS トピック）"
   type        = string
   default     = null
 }

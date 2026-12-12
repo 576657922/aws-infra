@@ -1,4 +1,4 @@
-# 管理账号的 Budget 默认统计整个组织（含 dev/prod）的费用
+# 管理アカウントの Budget は既定で組織全体（dev / prod を含む）の費用を集計する
 resource "aws_budgets_budget" "monthly" {
   name         = "${var.prefix}-monthly-cost"
   budget_type  = "COST"
@@ -22,7 +22,7 @@ resource "aws_budgets_budget" "monthly" {
     subscriber_email_addresses = var.alert_emails
   }
 
-  # 【猜测，文档里没有】预测会超 100% 时提前发一封，忘删 NAT/RDS 时能早一两天发现
+  # 【推測・ドキュメント記載なし】予測で 100% を超えそうなときに事前通知。NAT / RDS の消し忘れに 1〜2 日早く気づける
   notification {
     comparison_operator        = "GREATER_THAN"
     threshold                  = 100
@@ -32,9 +32,9 @@ resource "aws_budgets_budget" "monthly" {
   }
 }
 
-# Cost Anomaly Detection：按服务维度监控
-# 【注意】新账号 AWS 可能已经自动建了一个 SERVICE 维度的默认 monitor，而这种 monitor 每个账号只能有一个。
-# apply 报 limit 相关错误的话，改成 terraform import 现有的 monitor，或者把这里换成 data 引用。
+# Cost Anomaly Detection: サービス単位で監視
+# 【注意】新しいアカウントでは SERVICE 単位の既定モニターが自動作成されていることがあり、このモニターは 1 アカウントに 1 つまで。
+# apply で上限エラーが出たら、既存モニターを terraform import するか data 参照に切り替える。
 resource "aws_ce_anomaly_monitor" "services" {
   name              = "${var.prefix}-service-monitor"
   monitor_type      = "DIMENSIONAL"
@@ -43,7 +43,7 @@ resource "aws_ce_anomaly_monitor" "services" {
 
 resource "aws_ce_anomaly_subscription" "email" {
   name             = "${var.prefix}-anomaly-daily"
-  frequency        = "DAILY" # 邮件订阅只能 DAILY / WEEKLY，IMMEDIATE 需要 SNS
+  frequency        = "DAILY" # メール通知は DAILY / WEEKLY のみ。IMMEDIATE には SNS が必要
   monitor_arn_list = [aws_ce_anomaly_monitor.services.arn]
 
   dynamic "subscriber" {
@@ -63,8 +63,8 @@ resource "aws_ce_anomaly_subscription" "email" {
   }
 }
 
-# 计费层面的成本分配标签：不激活的话，Cost Explorer 里按 Env 分组全部显示为“无标签”
-# 只对激活之后的费用生效（Step 8 发现 2026-12 的费用全部是 untagged）
+# コスト配分タグ: 有効化しないと Cost Explorer で Env 別に見たときに全額「タグなし」になる
+# 有効化した後の費用にだけ反映される（Step 8 で 2026-12 分が全額 untagged だと判明）
 resource "aws_ce_cost_allocation_tag" "this" {
   for_each = toset(["Env", "Project", "Layer"])
 

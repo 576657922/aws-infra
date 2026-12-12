@@ -1,4 +1,4 @@
-# Budgets 和 Cost Explorer（异常检测）的 API 都在 us-east-1
+# Budgets と Cost Explorer（異常検知）の API は us-east-1
 provider "aws" {
   region              = "us-east-1"
   profile             = var.aws_profile

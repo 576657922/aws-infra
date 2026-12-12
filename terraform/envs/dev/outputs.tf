@@ -18,7 +18,7 @@ output "flow_log_bucket" {
   value = module.network.flow_log_bucket
 }
 
-# 验收结果：db（终点 IGW）应该是 false，app（终点互联网 IP）应该是 true
+# 検証結果: db（宛先 IGW）は false、app（宛先インターネット上の IP）は true になるはず
 output "reachable_to_igw" {
   value = { for k, a in aws_ec2_network_insights_analysis.to_igw : k => a.path_found }
 }

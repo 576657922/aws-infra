@@ -41,7 +41,7 @@ resource "aws_s3_bucket_lifecycle_configuration" "flow_logs" {
   }
 }
 
-# 只允许本账号的 Flow Logs 服务往桶里写；不走 HTTPS 的请求一律拒绝
+# このアカウントの Flow Logs サービスだけが書き込める。HTTPS 以外のリクエストはすべて拒否
 data "aws_iam_policy_document" "flow_logs" {
   statement {
     sid       = "AWSLogDeliveryWrite"
@@ -115,7 +115,7 @@ resource "aws_s3_bucket_policy" "flow_logs" {
   depends_on = [aws_s3_bucket_public_access_block.flow_logs]
 }
 
-# 门卫登记簿：记录 VPC 里所有连接（放行的和被拒绝的）
+# VPC 内のすべての通信（許可・拒否の両方）を記録する
 resource "aws_flow_log" "this" {
   vpc_id                   = aws_vpc.this.id
   traffic_type             = "ALL"
@@ -125,6 +125,6 @@ resource "aws_flow_log" "this" {
 
   tags = { Name = "${local.name}-flow-log" }
 
-  # 桶策略先就位，Flow Logs 才写得进去
+  # バケットポリシーが先にないと Flow Logs が書き込めない
   depends_on = [aws_s3_bucket_policy.flow_logs]
 }

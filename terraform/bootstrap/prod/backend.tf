@@ -1,5 +1,5 @@
-# bootstrap 第一次 apply 用的是本地 state，桶建好后用 terraform init -migrate-state 迁进来。
-# backend 里不能用变量，所以桶名直接写死。
+# bootstrap の初回 apply はローカル state。バケット作成後に terraform init -migrate-state で移行した。
+# backend には変数を使えないため、バケット名を直接書く。
 terraform {
   backend "s3" {
     bucket       = "pf-prod-tfstate-016698545429"

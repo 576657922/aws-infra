@@ -1,9 +1,9 @@
 # ==============================================================================
-# 4 组 CloudWatch 告警（严格沿请求链路排列：入口 → ALB → ECS → RDS，共 12 条）
+# CloudWatch アラーム 4 グループ（リクエスト経路の順: 入口 → ALB → ECS → RDS、計 12 本）
 # ==============================================================================
 
 # ------------------------------------------------------------------------------
-# 组 1：入口（CloudFront · 必须建在 us-east-1，且维度必须包含 Region = "Global"）
+# グループ 1: 入口（CloudFront。us-east-1 に作り、ディメンションに Region = "Global" が必要）
 # ------------------------------------------------------------------------------
 
 resource "aws_cloudwatch_metric_alarm" "cloudfront_5xx" {
@@ -33,11 +33,11 @@ resource "aws_cloudwatch_metric_alarm" "cloudfront_5xx" {
 }
 
 # ------------------------------------------------------------------------------
-# 组 2：ALB（东京 · 5xx 按 ELB/Target 拆分 + p99 延迟 + 健康/不健康主机数）
+# グループ 2: ALB（東京。5xx は ELB / Target に分ける + p99 レイテンシー + healthy / unhealthy ホスト数）
 # ------------------------------------------------------------------------------
 
-# 2-1. ALB 自身返回的 5xx（如后端无健康任务回 503、或回源超时回 504）
-# 注：按 LoadBalancer 维度绑定，方便二期 Step 12 Blue/Green 切换目标组时直接复用为回滚告警
+# 2-1. ALB 自身が返す 5xx（healthy なタスクがなくて 503、タイムアウトで 504 など）
+# 注: LoadBalancer ディメンションにしておき、Step 12 の Blue/Green でロールバック用アラームとしてそのまま使えるようにする
 resource "aws_cloudwatch_metric_alarm" "alb_elb_5xx" {
   alarm_name          = "${local.name}-alb-elb-5xx"
   alarm_description   = "[Critical] ALB HTTPCode_ELB_5XX_Count >= ${var.alb_5xx_count_threshold}/min"
@@ -61,7 +61,7 @@ resource "aws_cloudwatch_metric_alarm" "alb_elb_5xx" {
   tags = { Name = "${local.name}-alb-elb-5xx", Severity = "critical" }
 }
 
-# 2-2. 后端目标（ECS 应用）返回的 5xx（如应用异常或 DB 故障返回 500）
+# 2-2. ターゲット（ECS のアプリ）が返す 5xx（アプリの例外や DB 障害による 500 など）
 resource "aws_cloudwatch_metric_alarm" "alb_target_5xx" {
   alarm_name          = "${local.name}-alb-target-5xx"
   alarm_description   = "[Critical] ALB HTTPCode_Target_5XX_Count >= ${var.alb_5xx_count_threshold}/min"
@@ -85,7 +85,7 @@ resource "aws_cloudwatch_metric_alarm" "alb_target_5xx" {
   tags = { Name = "${local.name}-alb-target-5xx", Severity = "critical" }
 }
 
-# 2-3. p99 尾部延迟（百分位指标必须用 extended_statistic，不能用 statistic）
+# 2-3. p99 レイテンシー（パーセンタイルは statistic ではなく extended_statistic を使う）
 resource "aws_cloudwatch_metric_alarm" "alb_latency_p99" {
   alarm_name          = "${local.name}-alb-latency-p99"
   alarm_description   = "[Warning] ALB TargetResponseTime p99 > ${var.alb_latency_p99_threshold_seconds}s"
@@ -109,7 +109,7 @@ resource "aws_cloudwatch_metric_alarm" "alb_latency_p99" {
   tags = { Name = "${local.name}-alb-latency-p99", Severity = "warning" }
 }
 
-# 2-4. 出现不健康目标
+# 2-4. unhealthy なターゲットがある
 resource "aws_cloudwatch_metric_alarm" "alb_unhealthy_hosts" {
   alarm_name          = "${local.name}-alb-unhealthy-hosts"
   alarm_description   = "[Warning] ALB UnHealthyHostCount >= 1"
@@ -134,7 +134,7 @@ resource "aws_cloudwatch_metric_alarm" "alb_unhealthy_hosts" {
   tags = { Name = "${local.name}-alb-unhealthy-hosts", Severity = "warning" }
 }
 
-# 2-5. 最核心的一条：健康主机数 < 1（全挂时可能无数据点，必须设 breaching 防止静默宕机）
+# 2-5. 最重要: healthy なホスト数 < 1（全滅時はデータポイント自体が消えるので breaching にして見逃さない）
 resource "aws_cloudwatch_metric_alarm" "alb_healthy_hosts_low" {
   alarm_name          = "${local.name}-alb-healthy-hosts-low"
   alarm_description   = "[Critical] ALB HealthyHostCount < 1 (treat_missing_data=breaching)"
@@ -160,7 +160,7 @@ resource "aws_cloudwatch_metric_alarm" "alb_healthy_hosts_low" {
 }
 
 # ------------------------------------------------------------------------------
-# 组 3：ECS（东京 · CPU / 内存 + Container Insights Metric Math 监控任务缺口）
+# グループ 3: ECS（東京。CPU / メモリ + Container Insights のメトリクス演算でタスク不足を監視）
 # ------------------------------------------------------------------------------
 
 resource "aws_cloudwatch_metric_alarm" "ecs_cpu_high" {
@@ -211,8 +211,8 @@ resource "aws_cloudwatch_metric_alarm" "ecs_memory_high" {
   tags = { Name = "${local.name}-ecs-memory-high", Severity = "warning" }
 }
 
-# 用 Metric Math 计算 DesiredTaskCount - FILL(RunningTaskCount, 0) > 0
-# 依赖 ECS 集群开启标准 Container Insights（enabled），持续 3 分钟才报警以避开正常滚动发版切换
+# メトリクス演算で DesiredTaskCount - FILL(RunningTaskCount, 0) > 0 を判定
+# ECS クラスターの Container Insights（enabled）が前提。通常のローリングデプロイで鳴らないよう 3 分継続で発報
 resource "aws_cloudwatch_metric_alarm" "ecs_running_below_desired" {
   alarm_name          = "${local.name}-ecs-running-below-desired"
   alarm_description   = "[Critical] ECS RunningTaskCount < DesiredTaskCount for 3 minutes"
@@ -264,7 +264,7 @@ resource "aws_cloudwatch_metric_alarm" "ecs_running_below_desired" {
 }
 
 # ------------------------------------------------------------------------------
-# 组 4：RDS（东京 · CPU / 剩余磁盘空间 / 数据库连接数）
+# グループ 4: RDS（東京。CPU / 空きストレージ / 接続数）
 # ------------------------------------------------------------------------------
 
 resource "aws_cloudwatch_metric_alarm" "rds_cpu_high" {

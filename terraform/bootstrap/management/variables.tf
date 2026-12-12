@@ -12,17 +12,17 @@ variable "account_id" {
 }
 
 variable "monthly_budget_usd" {
-  description = "月度预算上限（美元）"
+  description = "月次予算の上限（USD）"
   type        = number
 }
 
 variable "alert_emails" {
-  description = "预算和异常告警的收件邮箱"
+  description = "予算・異常検知の通知先メールアドレス"
   type        = list(string)
 }
 
 variable "anomaly_threshold_usd" {
-  description = "单次异常影响金额超过多少美元才发邮件"
+  description = "1 回の異常の影響額がいくら（USD）を超えたら通知するか"
   type        = number
-  default     = 5 # 【猜测】月预算 20~30 美元的话，5 美元的异常已经值得看一眼
+  default     = 5 # 【推測】月予算 $20〜30 なら、$5 の異常でも確認する価値がある
 }

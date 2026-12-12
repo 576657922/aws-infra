@@ -1,6 +1,6 @@
-// 阶梯加压：10 → 30 → 60 个虚拟用户，看 Auto Scaling 什么时候开始扩、什么时候扩完，
-// 以及这期间 p95 响应时间和错误率怎么变。
-// 跑之前先把 WAF 限速临时调高（见 loadtest/README.md），否则测到的是 WAF 不是应用。
+// 段階的に負荷を上げる（10 → 30 → 60 VU）。Auto Scaling がいつ始まりいつ終わるか、
+// その間の p95 応答時間とエラー率がどう変わるかを見る。
+// 実行前に WAF のレート制限を一時的に上げる（loadtest/README.md 参照）。上げないとアプリではなく WAF を測ることになる。
 import http from 'k6/http';
 import { check, sleep } from 'k6';
 
@@ -23,7 +23,7 @@ export const options = {
 };
 
 export default function () {
-  // 9 成读、1 成写，和一般 Web 应用差不多
+  // 読み 9 割・書き 1 割（一般的な Web アプリ程度）
   if (Math.random() < 0.1) {
     const res = http.post(
       `${BASE_URL}/db`,

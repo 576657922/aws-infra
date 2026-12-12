@@ -1,6 +1,6 @@
-# 三个实验模板。模板本身不花钱，只有 start-experiment 时才真的动手。
+# 実験テンプレート 3 つ。テンプレート自体は無料で、start-experiment したときだけ実際に動く。
 
-# 实验 1：随机停掉服务里的 1 个任务
+# 実験 1: サービスのタスクを 1 つランダムに停止
 resource "aws_fis_experiment_template" "ecs_stop_task" {
   description = "${local.name}: stop 1 ECS task"
   role_arn    = aws_iam_role.fis.arn
@@ -13,7 +13,7 @@ resource "aws_fis_experiment_template" "ecs_stop_task" {
   action {
     name        = "stop-one-task"
     action_id   = "aws:ecs:stop-task"
-    description = "停 1 个任务，看 ECS 多久补回来"
+    description = "タスクを 1 つ止め、ECS が何秒で補充するかを見る"
 
     target {
       key   = "Tasks"
@@ -34,7 +34,7 @@ resource "aws_fis_experiment_template" "ecs_stop_task" {
   tags = { Name = "${local.name}-fis-ecs-stop-task" }
 }
 
-# 实验 2：RDS 强制切主（只对 Multi-AZ 有效；单 AZ 时 API 直接报错，实验失败）
+# 実験 2: RDS の強制フェイルオーバー（Multi-AZ のときだけ有効。シングル AZ では API エラーで実験が失敗する）
 resource "aws_fis_experiment_template" "rds_failover" {
   description = "${local.name}: RDS Multi-AZ forced failover"
   role_arn    = aws_iam_role.fis.arn
@@ -47,7 +47,7 @@ resource "aws_fis_experiment_template" "rds_failover" {
   action {
     name        = "force-failover"
     action_id   = "aws:rds:reboot-db-instances"
-    description = "重启主库并强制切到另一个 AZ 的备库"
+    description = "プライマリを再起動し、別 AZ のスタンバイへ強制的に切り替える"
 
     parameter {
       key   = "forceFailover"
@@ -70,7 +70,7 @@ resource "aws_fis_experiment_template" "rds_failover" {
   tags = { Name = "${local.name}-fis-rds-failover" }
 }
 
-# 实验 3：一个 AZ 的 private-app 子网断网（scope=all：进出都拒，但同一子网内部照通）
+# 実験 3: 1 つの AZ の private-app サブネットを分断（scope=all: 送受信とも拒否。ただし同じサブネット内の通信は通る）
 resource "aws_fis_experiment_template" "az_disrupt" {
   description = "${local.name}: disrupt connectivity of 1 AZ (private-app)"
   role_arn    = aws_iam_role.fis.arn
@@ -83,7 +83,7 @@ resource "aws_fis_experiment_template" "az_disrupt" {
   action {
     name        = "disrupt-app-subnet"
     action_id   = "aws:network:disrupt-connectivity"
-    description = "给目标子网临时换上全拒绝的 NACL，到时自动还原"
+    description = "対象サブネットに全拒否の NACL を一時的に付け、時間が来たら自動で戻す"
 
     parameter {
       key   = "scope"
