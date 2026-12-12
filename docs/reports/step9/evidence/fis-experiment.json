@@ -1,0 +1,35 @@
+{
+    "id": "EXPp6Q6oi9x9H1CFyc",
+    "templateId": "EXT3Mxzvr2kdr7Cc",
+    "state": {
+        "status": "completed",
+        "reason": "Experiment completed."
+    },
+    "startTime": "2026-12-12T19:25:53.312000+09:00",
+    "endTime": "2026-12-12T19:31:07.774000+09:00",
+    "actions": {
+        "disrupt-app-subnet": {
+            "actionId": "aws:network:disrupt-connectivity",
+            "description": "対象サブネットに全拒否の NACL を一時的に付け、時間が来たら自動で戻す",
+            "parameters": {
+                "duration": "PT5M",
+                "scope": "all"
+            },
+            "targets": {
+                "Subnets": "app-subnet"
+            },
+            "state": {
+                "status": "completed",
+                "reason": "Action was completed."
+            },
+            "startTime": "2026-12-12T19:26:06.081000+09:00",
+            "endTime": "2026-12-12T19:31:07.337000+09:00"
+        }
+    },
+    "stopConditions": [
+        {
+            "source": "aws:cloudwatch:alarm",
+            "value": "arn:aws:cloudwatch:ap-northeast-1:663442447240:alarm:pf-dev-fis-stop-error-rate"
+        }
+    ]
+}
