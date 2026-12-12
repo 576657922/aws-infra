@@ -1,0 +1,10 @@
+minute_JST	RequestCount(Sum)	HTTPCode_ELB_5XX_Count(Sum)	HTTPCode_Target_5XX_Count(Sum)	HTTPCode_ELB_4XX_Count(Sum)	HTTPCode_ELB_502_Count(Sum)	TargetResponseTime(p99)
+17:06	267	0	0	0	0	0.05
+17:07	601	0	0	0	0	0.048
+17:08	599	0	0	0	0	0.047
+17:09	583	0	78	0	0	8.181
+17:10	599	0	0	0	0	0.06
+17:11	600	0	0	0	0	0.052
+17:12	600	0	0	0	0	0.052
+17:13	600	0	0	0	0	0.055
+17:14	96	0	0	0	0	0.005

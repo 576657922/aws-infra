@@ -59,3 +59,9 @@ variable "slack_channel_id" {
   type        = string
   default     = ""
 }
+
+variable "fis_disrupt_az_index" {
+  description = "Step 7 实验 3 断哪个 AZ（0 = apne1-az1，1 = apne1-az4）"
+  type        = number
+  default     = 0
+}

@@ -1,0 +1,16 @@
+2026-12-12T17:04:40.926000+09:00	(service pf-dev-app) has reached a steady state.
+2026-12-12T17:04:40.902000+09:00	(service pf-dev-app, taskSet ecs-svc/5004497537453909001) has begun draining connections on 2 tasks.
+2026-12-12T17:04:40.896000+09:00	(service pf-dev-app) deregistered 2 targets in (target-group arn:aws:elasticloadbalancing:ap-northeast-1:663442447240:targetgroup/pf-dev-app-tg/9e4ef3fd51393552)
+2026-12-12T17:04:31.213000+09:00	(service pf-dev-app) has stopped 2 running tasks: (task f77002c2af454c288a5994531d9f86d7) (task e14c89e470494529b8aa5ccc8aaf8310).
+2026-12-12T16:55:41.377000+09:00	(service pf-dev-app) has reached a steady state.
+2026-12-12T16:55:32.521000+09:00	(service pf-dev-app) registered 1 targets in (target-group arn:aws:elasticloadbalancing:ap-northeast-1:663442447240:targetgroup/pf-dev-app-tg/9e4ef3fd51393552)
+2026-12-12T16:55:04.752000+09:00	(service pf-dev-app) has started 1 tasks: (task ba79236f1c6d448796c5d0d8010a1b59).
+2026-12-12T16:52:37.392000+09:00	(service pf-dev-app) has reached a steady state.
+2026-12-12T16:52:28.381000+09:00	(service pf-dev-app) registered 1 targets in (target-group arn:aws:elasticloadbalancing:ap-northeast-1:663442447240:targetgroup/pf-dev-app-tg/9e4ef3fd51393552)
+2026-12-12T16:51:59.485000+09:00	(service pf-dev-app) has started 1 tasks: (task 64e2f6dc1b074d0b97e63adfb78dd449).
+2026-12-12T16:34:25.718000+09:00	(service pf-dev-app) has reached a steady state.
+2026-12-12T16:34:25.717000+09:00	(service pf-dev-app) (deployment ecs-svc/5004497537453909001) deployment completed.
+2026-12-12T16:34:16.747000+09:00	(service pf-dev-app) registered 1 targets in (target-group arn:aws:elasticloadbalancing:ap-northeast-1:663442447240:targetgroup/pf-dev-app-tg/9e4ef3fd51393552)
+2026-12-12T16:33:56.612000+09:00	(service pf-dev-app) has started 1 tasks: (task f77002c2af454c288a5994531d9f86d7).
+2026-12-12T16:33:45.600000+09:00	(service pf-dev-app) registered 1 targets in (target-group arn:aws:elasticloadbalancing:ap-northeast-1:663442447240:targetgroup/pf-dev-app-tg/9e4ef3fd51393552)
+2026-12-12T16:33:15.210000+09:00	(service pf-dev-app) has started 1 tasks: (task e14c89e470494529b8aa5ccc8aaf8310).

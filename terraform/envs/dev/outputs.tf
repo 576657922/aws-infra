@@ -82,3 +82,11 @@ output "monitoring_slack_channel_arn" {
 output "monitoring_alarm_names" {
   value = module.monitoring.alarm_names
 }
+
+output "fis_experiment_template_ids" {
+  value = module.fis.experiment_template_ids
+}
+
+output "fis_disrupt_subnet_id" {
+  value = module.fis.disrupt_subnet_id
+}
