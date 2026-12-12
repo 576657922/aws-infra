@@ -3,7 +3,7 @@ locals {
   origin_id = "${local.name}-alb-vpc-origin"
 }
 
-# AWS 托管缓存策略与回源请求策略（按名称查询，比硬编码 UUID 更直观）
+# AWS 管理のキャッシュポリシーとオリジンリクエストポリシー（UUID 直書きより分かりやすいよう名前で参照）
 data "aws_cloudfront_cache_policy" "caching_disabled" {
   name = "Managed-CachingDisabled"
 }
@@ -13,7 +13,7 @@ data "aws_cloudfront_origin_request_policy" "all_viewer_except_host" {
 }
 
 # ==============================================================================
-# 1. CloudFront VPC Origin：让 CloudFront 走私有 ENI 直连 internal ALB，ALB 永不暴露公网
+# 1. CloudFront VPC origin: CloudFront がプライベート ENI 経由で internal ALB に接続する。ALB は公開しない
 # ==============================================================================
 
 resource "aws_cloudfront_vpc_origin" "alb" {
@@ -30,7 +30,7 @@ resource "aws_cloudfront_vpc_origin" "alb" {
     }
   }
 
-  # 销毁时 AWS 释放 VPC Origin ENI 较慢，拉长 delete 超时防止误报
+  # 削除時に VPC origin の ENI 解放が遅いため、delete のタイムアウトを延ばす
   timeouts {
     create = "20m"
     delete = "20m"
@@ -39,8 +39,8 @@ resource "aws_cloudfront_vpc_origin" "alb" {
   tags = { Name = local.origin_id }
 }
 
-# VPC Origin 建好后，AWS 会在目标 VPC 自动创建 CloudFront-VPCOrigins-Service-SG
-# 用 group-name + vpc-id 双重过滤防止多 VPC 歧义，depends_on 确保一次 apply 建完
+# VPC origin を作ると、AWS が対象 VPC に CloudFront-VPCOrigins-Service-SG を自動で作る
+# group-name と vpc-id の両方で絞って複数 VPC での取り違えを防ぎ、depends_on で 1 回の apply で作り切る
 data "aws_security_group" "cloudfront_vpc_origins" {
   filter {
     name   = "group-name"
@@ -55,7 +55,7 @@ data "aws_security_group" "cloudfront_vpc_origins" {
   depends_on = [aws_cloudfront_vpc_origin.alb]
 }
 
-# ALB 唯一入站规则：只放行来自 CloudFront VPC Origin 服务安全组的 80 端口
+# ALB の唯一の受信ルール: CloudFront VPC origin の SG からの 80 番だけ
 resource "aws_vpc_security_group_ingress_rule" "alb_from_cloudfront" {
   security_group_id            = var.alb_security_group_id
   referenced_security_group_id = data.aws_security_group.cloudfront_vpc_origins.id
@@ -68,10 +68,10 @@ resource "aws_vpc_security_group_ingress_rule" "alb_from_cloudfront" {
 }
 
 # ==============================================================================
-# 2. CloudFront 分配：动态接口 CachingDisabled + 全 HTTP 方法 + 强制 HTTPS + 挂 WAF
+# 2. CloudFront ディストリビューション: 動的 API なので CachingDisabled、全 HTTP メソッド、HTTPS 強制、WAF 適用
 # ==============================================================================
 
-# trivy:ignore:AVD-AWS-0010 访问日志留待二期扩展；入口攻击审计已由 WAF CloudWatch Logs（aws-waf-logs-*）覆盖
+# trivy:ignore:AVD-AWS-0010 アクセスログは第 2 フェーズで対応。入口の攻撃の記録は WAF の CloudWatch Logs（aws-waf-logs-*）でカバー
 resource "aws_cloudfront_distribution" "this" {
   enabled         = true
   is_ipv6_enabled = true
@@ -97,7 +97,7 @@ resource "aws_cloudfront_distribution" "this" {
     viewer_protocol_policy = "redirect-to-https"
     compress               = true
 
-    # 动态 API：放行全部写入方法，同时关闭缓存（CachingDisabled）
+    # 動的 API: 書き込み系メソッドも通し、キャッシュは無効（CachingDisabled）
     allowed_methods          = ["DELETE", "GET", "HEAD", "OPTIONS", "PATCH", "POST", "PUT"]
     cached_methods           = ["GET", "HEAD"]
     cache_policy_id          = data.aws_cloudfront_cache_policy.caching_disabled.id
@@ -120,7 +120,7 @@ resource "aws_cloudfront_distribution" "this" {
 }
 
 # ==============================================================================
-# 3. Route 53 别名记录（A + AAAA 指向 CloudFront）
+# 3. Route 53 のエイリアスレコード（A と AAAA を CloudFront へ）
 # ==============================================================================
 
 resource "aws_route53_record" "alias_a" {

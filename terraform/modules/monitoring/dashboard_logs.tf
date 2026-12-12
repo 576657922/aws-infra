@@ -1,6 +1,6 @@
 # ==============================================================================
-# 1. CloudWatch Dashboard：按请求链路自上而下排布（CloudFront → ALB → ECS → RDS）
-#    单个 Dashboard 支持跨区拉图：第 1 行拉 us-east-1，其余 3 行拉 ap-northeast-1。
+# 1. CloudWatch ダッシュボード: リクエスト経路の順に上から並べる（CloudFront → ALB → ECS → RDS）
+#    1 つのダッシュボードで複数リージョンを表示できる: 1 行目は us-east-1、残り 3 行は ap-northeast-1。
 # ==============================================================================
 
 resource "aws_cloudwatch_dashboard" "overview" {
@@ -8,7 +8,7 @@ resource "aws_cloudwatch_dashboard" "overview" {
 
   dashboard_body = jsonencode({
     widgets = [
-      # Row 1: 入口（CloudFront · us-east-1）
+      # Row 1: 入口（CloudFront・us-east-1）
       {
         type   = "metric"
         x      = 0
@@ -229,10 +229,10 @@ resource "aws_cloudwatch_dashboard" "overview" {
 }
 
 # ==============================================================================
-# 2. CloudWatch Logs Insights 常用查询（提前入库，故障排查时一键执行）
+# 2. CloudWatch Logs Insights の保存クエリ（障害調査時にすぐ実行できるよう事前登録）
 # ==============================================================================
 
-# 查询 1：ECS 应用 5xx 响应与应用层 ERROR/Traceback 明细
+# クエリ 1: ECS アプリの 5xx 応答と ERROR / Traceback の詳細
 resource "aws_cloudwatch_query_definition" "app_5xx_errors" {
   name            = "${local.name}/app-5xx-and-errors"
   log_group_names = [var.ecs_log_group_name]
@@ -245,7 +245,7 @@ resource "aws_cloudwatch_query_definition" "app_5xx_errors" {
   EOT
 }
 
-# 查询 2：/db 读写请求与慢查询耗时明细（自动排除 ALB 健康检查噪音）
+# クエリ 2: /db の読み書きと処理時間の詳細（ALB のヘルスチェックは除外）
 resource "aws_cloudwatch_query_definition" "app_slow_db" {
   name            = "${local.name}/app-slow-db-requests"
   log_group_names = [var.ecs_log_group_name]
@@ -259,7 +259,7 @@ resource "aws_cloudwatch_query_definition" "app_slow_db" {
   EOT
 }
 
-# 查询 3：WAF 拦截请求明细（建在 us-east-1，查询 aws-waf-logs-* 日志组）
+# クエリ 3: WAF がブロックしたリクエストの詳細（us-east-1 の aws-waf-logs-* を検索）
 resource "aws_cloudwatch_query_definition" "waf_blocked" {
   provider = aws.us_east_1
 

@@ -5,16 +5,16 @@ module "network" {
   env      = "dev"
   vpc_cidr = "10.10.0.0/16"
 
-  # 写 AZ ID 不写 AZ 名字；避开 apne1-az3
+  # AZ 名ではなく AZ ID で指定。apne1-az3 は避ける
   az_ids = ["apne1-az1", "apne1-az4"]
 
   nat_gateway_count = var.nat_gateway_count
 
-  # dev 每天 destroy，桶里有日志也要删得掉
+  # dev は毎日 destroy するため、ログが残っていてもバケットを消せるようにする
   flow_log_force_destroy = true
 }
 
-# 从 global/dev 常驻层只读查找 ECR、Route 53 托管区与 us-east-1 已签发 ACM 证书
+# 常駐層 global/dev の ECR・Route 53 ホストゾーン・us-east-1 の ACM 証明書を参照する
 data "aws_ecr_repository" "app" {
   name = "${var.prefix}-dev-app"
 }
@@ -39,14 +39,14 @@ module "database" {
   vpc_id        = module.network.vpc_id
   db_subnet_ids = module.network.db_subnet_ids
 
-  # 安全组链最后一环：RDS 5432 只认 ECS 任务安全组
+  # SG 連鎖の最後: RDS の 5432 は ECS タスクの SG からだけ許可
   allowed_security_groups = {
     ecs = module.ecs.task_security_group_id
   }
 
   multi_az = var.db_multi_az
 
-  # dev 每天 destroy：不开删除保护、不留最后快照、改动马上生效
+  # dev は毎日 destroy: 削除保護なし、最終スナップショットなし、変更は即時反映
   deletion_protection = false
   skip_final_snapshot = true
   apply_immediately   = true
@@ -70,7 +70,7 @@ module "ecs" {
   db_secret_arn        = module.database.master_user_secret_arn
   db_security_group_id = module.database.security_group_id
 
-  # Step 4 接入 CloudFront VPC Origin 后，关闭容器直连 ALB，ALB 入口仅认 CloudFront SG
+  # Step 4 で CloudFront VPC origin につないだので、タスク → ALB の直接通信は閉じる。ALB の入口は CloudFront の SG のみ
   allow_ecs_to_alb = false
 }
 

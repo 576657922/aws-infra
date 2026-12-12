@@ -1,4 +1,4 @@
-# NAT 网关要一个固定的公网 IP（Elastic IP）
+# NAT Gateway 用の固定パブリック IP（Elastic IP）
 resource "aws_eip" "nat" {
   for_each = toset(local.nat_az_ids)
 
@@ -6,7 +6,7 @@ resource "aws_eip" "nat" {
   tags   = { Name = "${local.name}-eip-nat-${each.key}" }
 }
 
-# 放在 public 子网里，按小时收费（东京约 0.062 美元/小时）
+# public サブネットに置く。時間課金（東京で約 $0.062 / 時間）
 resource "aws_nat_gateway" "this" {
   for_each = toset(local.nat_az_ids)
 
@@ -14,6 +14,6 @@ resource "aws_nat_gateway" "this" {
   subnet_id     = aws_subnet.public[each.key].id
   tags          = { Name = "${local.name}-nat-${each.key}" }
 
-  # 大门先装好，NAT 才出得去
+  # IGW が先にないと NAT から外に出られない
   depends_on = [aws_internet_gateway.this]
 }

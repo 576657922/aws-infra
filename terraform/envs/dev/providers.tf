@@ -1,7 +1,7 @@
 provider "aws" {
   region = "ap-northeast-1"
 
-  # 防手滑：凭证不是 dev 账号就直接报错
+  # 誤操作防止: 認証情報が dev アカウントでなければエラーにする
   allowed_account_ids = [var.account_id]
 
   default_tags {
@@ -14,7 +14,7 @@ provider "aws" {
   }
 }
 
-# CloudFront 关联的 WAF、WAF 日志、ACM 查询必须走 us-east-1
+# CloudFront 用の WAF・WAF ログ・ACM の参照は us-east-1 で行う
 provider "aws" {
   alias  = "us_east_1"
   region = "us-east-1"

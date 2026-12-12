@@ -1,145 +1,145 @@
 variable "prefix" {
-  description = "命名前缀"
+  description = "命名の接頭辞"
   type        = string
 }
 
 variable "env" {
-  description = "环境名（dev / prod）"
+  description = "環境名（dev / prod）"
   type        = string
 }
 
 variable "aws_region" {
-  description = "AWS 区域（用于 CloudWatch Logs 配置）"
+  description = "AWS リージョン（CloudWatch Logs の設定用）"
   type        = string
   default     = "ap-northeast-1"
 }
 
 variable "vpc_id" {
-  description = "目标 VPC ID"
+  description = "対象の VPC ID"
   type        = string
 }
 
 variable "vpc_cidr" {
-  description = "VPC CIDR（用于放行任务到 VPC DNS 的 53 端口）"
+  description = "VPC CIDR（タスクから VPC DNS の 53 番への通信許可に使う）"
   type        = string
 }
 
 variable "app_subnet_ids" {
-  description = "private-app 子网 ID 列表（跨 2 个 AZ，供 internal ALB 和 ECS 任务使用）"
+  description = "private-app サブネット ID のリスト（2 AZ。internal ALB と ECS タスクが使う）"
   type        = list(string)
 }
 
 variable "ecr_repository_url" {
-  description = "ECR 镜像仓库 URL（来自 global 常驻层）"
+  description = "ECR リポジトリ URL（常駐層 global から）"
   type        = string
 }
 
 variable "initial_image_tag" {
-  description = "初始建环境使用的镜像标签（后续由 CI 部署更新，被 ignore_changes 忽略）"
+  description = "初回構築時のイメージタグ（以後は CI のデプロイで更新し、ignore_changes で無視）"
   type        = string
   default     = "v0.1.0"
 }
 
 variable "container_port" {
-  description = "应用容器监听端口"
+  description = "アプリコンテナの待ち受けポート"
   type        = number
   default     = 8080
 }
 
 variable "cpu" {
-  description = "Fargate 任务 CPU 单位（256 = 0.25 vCPU）"
+  description = "Fargate タスクの CPU ユニット（256 = 0.25 vCPU）"
   type        = string
   default     = "256"
 }
 
 variable "memory" {
-  description = "Fargate 任务内存（MB）"
+  description = "Fargate タスクのメモリ（MB）"
   type        = string
   default     = "512"
 }
 
 variable "cpu_architecture" {
-  description = "Fargate CPU 架构（ARM64 = Graviton，比 X86_64 省约 20%）"
+  description = "Fargate の CPU アーキテクチャ（ARM64 = Graviton。X86_64 より約 20% 安い）"
   type        = string
   default     = "ARM64"
 }
 
 variable "desired_count" {
-  description = "ECS 初始期望任务数（跨 2 AZ 建议至少 2）"
+  description = "ECS の初期タスク数（2 AZ に分散するため 2 以上を推奨）"
   type        = number
   default     = 2
 }
 
 variable "min_capacity" {
-  description = "Auto Scaling 最小任务数"
+  description = "Auto Scaling の最小タスク数"
   type        = number
   default     = 2
 }
 
 variable "max_capacity" {
-  description = "Auto Scaling 最大任务数"
+  description = "Auto Scaling の最大タスク数"
   type        = number
   default     = 6
 }
 
 variable "cpu_target_value" {
-  description = "Auto Scaling CPU 目标使用率百分比"
+  description = "Auto Scaling の CPU 目標使用率（%）"
   type        = number
   default     = 60
 }
 
 variable "log_retention_days" {
-  description = "CloudWatch Logs 日志保留天数"
+  description = "CloudWatch Logs の保持日数"
   type        = number
   default     = 7
 }
 
 variable "db_host" {
-  description = "RDS 数据库连接地址（endpoint）"
+  description = "RDS の接続先（エンドポイント）"
   type        = string
 }
 
 variable "db_port" {
-  description = "RDS 端口"
+  description = "RDS のポート"
   type        = number
   default     = 5432
 }
 
 variable "db_name" {
-  description = "RDS 数据库名"
+  description = "RDS のデータベース名"
   type        = string
 }
 
 variable "db_secret_arn" {
-  description = "RDS 主密码在 Secrets Manager 里的 ARN"
+  description = "RDS マスターパスワードの Secrets Manager ARN"
   type        = string
 }
 
 variable "db_kms_key_arn" {
-  description = "若 Secrets Manager 使用自建 CMK，传入其 ARN 以授予 kms:Decrypt；用默认托管密钥时为 null"
+  description = "Secrets Manager がカスタマー管理キーを使う場合はその ARN（kms:Decrypt を付与）。AWS 管理キーなら null"
   type        = string
   default     = null
 }
 
 variable "db_security_group_id" {
-  description = "RDS 安全组 ID（用于限制任务出站 5432 只发往 DB 安全组）"
+  description = "RDS の SG ID（タスクの 5432 送信先を DB の SG に限定するため）"
   type        = string
 }
 
 variable "alb_allowed_security_groups" {
-  description = "允许访问 internal ALB 80 端口的安全组映射（Step 4 传入 CloudFront VPC Origin 安全组）"
+  description = "internal ALB の 80 番への接続を許可する SG の map（Step 4 で CloudFront VPC origin の SG を渡す）"
   type        = map(string)
   default     = {}
 }
 
 variable "allow_ecs_to_alb" {
-  description = "是否放行 ECS 任务访问 internal ALB 80 端口（Step 3 用 ECS Exec 验收时开，Step 4 接 CloudFront 后可关）"
+  description = "ECS タスクから internal ALB の 80 番への通信を許可するか（Step 3 の ECS Exec 検証用。Step 4 以降は無効）"
   type        = bool
   default     = true
 }
 
 variable "fault_db_500" {
-  description = "故障注入开关（Step 12 演示坏版本回滚用）"
+  description = "障害注入スイッチ（Step 12 の不良バージョンのロールバック実演用）"
   type        = bool
   default     = false
 }

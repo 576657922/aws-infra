@@ -1,4 +1,4 @@
-# Service Auto Scaling：CPU 目标追踪，min 2 / max 6
+# Service Auto Scaling: CPU のターゲット追跡、min 2 / max 6
 resource "aws_appautoscaling_target" "ecs" {
   service_namespace  = "ecs"
   scalable_dimension = "ecs:service:DesiredCount"

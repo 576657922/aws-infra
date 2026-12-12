@@ -6,14 +6,14 @@ locals {
 data "aws_caller_identity" "current" {}
 
 # ==============================================================================
-# 1. 双区域 SNS Topic：
-#    - 东京（ap-northeast-1）：承接 ALB / ECS / RDS 告警
-#    - us-east-1：承接 CloudFront 全局指标告警（Alarm 不支持跨区域推 SNS）
+# 1. 2 リージョンの SNS トピック:
+#    - 東京（ap-northeast-1）: ALB / ECS / RDS のアラーム
+#    - us-east-1: CloudFront のアラーム（アラームは別リージョンの SNS に送れない）
 # ==============================================================================
 
-# 注：CloudWatch Alarm 无法向 AWS 托管密钥（alias/aws/sns）加密的 SNS Topic 发布消息；
-# dev 临时层每天 destroy，若建双区域 KMS CMK 会产生 7 天待删除期与额外月费，
-# 因此 dev 刻意留空并在 .trivyignore.yaml 精准豁免 AVD-AWS-0095（生产环境改挂 global/prod 常驻 CMK）。
+# 注: CloudWatch アラームは AWS 管理キー（alias/aws/sns）で暗号化した SNS トピックには発行できない。
+# dev は毎日 destroy するため、2 リージョンに KMS CMK を作ると 7 日間の削除待ちと月額費用が発生する。
+# そのため dev ではあえて暗号化せず、.trivyignore.yaml で AVD-AWS-0095 だけを除外する（本番は global/prod の常駐 CMK を使う）。
 resource "aws_sns_topic" "alerts" {
   name = "${local.name}-alerts"
 
@@ -136,7 +136,7 @@ resource "aws_sns_topic_policy" "alerts_us_east_1" {
 
 # ==============================================================================
 # 2. Amazon Q Developer in chat applications（旧 AWS Chatbot）→ Slack
-#    将东京与 us-east-1 两个 SNS Topic 同时绑定到同一 Slack 频道，免写 Lambda。
+#    東京と us-east-1 の 2 つの SNS トピックを同じ Slack チャネルにつなぐ。Lambda は不要。
 # ==============================================================================
 
 data "aws_iam_policy_document" "chatbot_assume" {
@@ -175,13 +175,13 @@ resource "aws_chatbot_slack_channel_configuration" "alerts" {
   slack_team_id      = var.slack_workspace_id
   slack_channel_id   = var.slack_channel_id
 
-  # 关键：必须同时绑定东京和 us-east-1 两个 SNS Topic，否则 CloudFront 告警收不到
+  # 重要: 東京と us-east-1 の両方のトピックをつながないと、CloudFront のアラームが届かない
   sns_topic_arns = [
     aws_sns_topic.alerts.arn,
     aws_sns_topic.alerts_us_east_1.arn,
   ]
 
-  # 显式收紧频道护栏策略（不写的话 AWS 默认会挂 AdministratorAccess！）
+  # チャネルのガードレールポリシーを明示的に絞る（書かないと既定で AdministratorAccess になる）
   guardrail_policy_arns = [
     "arn:aws:iam::aws:policy/CloudWatchReadOnlyAccess",
   ]

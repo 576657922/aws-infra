@@ -11,27 +11,27 @@ locals {
   region     = data.aws_region.current.region
   account_id = data.aws_caller_identity.current.account_id
 
-  # AZ ID → 序号，比如 { "apne1-az1" = 0, "apne1-az4" = 1 }
+  # AZ ID → 連番。例: { "apne1-az1" = 0, "apne1-az4" = 1 }
   az_index = { for i, id in var.az_ids : id => i }
 
-  # 从 /16 里切 /24：第 3 段 0,1 给 public，10,11 给 app，20,21 给 db
+  # /16 から /24 を切り出す。第 3 オクテット 0,1 = public、10,11 = app、20,21 = db
   public_cidrs = { for id, i in local.az_index : id => cidrsubnet(var.vpc_cidr, 8, i) }
   app_cidrs    = { for id, i in local.az_index : id => cidrsubnet(var.vpc_cidr, 8, 10 + i) }
   db_cidrs     = { for id, i in local.az_index : id => cidrsubnet(var.vpc_cidr, 8, 20 + i) }
 
-  # NAT 放在前几个 AZ：1 台就只放第一个 AZ
+  # NAT は先頭の AZ から置く。1 台なら最初の AZ だけ
   nat_az_ids = slice(var.az_ids, 0, var.nat_gateway_count)
 
-  # 每个 AZ 的 app 子网用哪台 NAT：自己 AZ 有就用自己的，没有就用第一台
+  # 各 AZ の app サブネットが使う NAT。同じ AZ にあればそれを、なければ 1 台目を使う
   nat_for_az = {
     for id in var.az_ids : id => contains(local.nat_az_ids, id) ? id : local.nat_az_ids[0]
   }
 
-  # 这个账号在东京能用的 AZ ID
+  # このアカウントが東京で使える AZ ID
   usable_az_ids = data.aws_availability_zones.available.zone_ids
 }
 
-# ---------- VPC 和大门 ----------
+# ---------- VPC と Internet Gateway ----------
 
 resource "aws_vpc" "this" {
   cidr_block           = var.vpc_cidr
@@ -43,13 +43,13 @@ resource "aws_vpc" "this" {
   lifecycle {
     precondition {
       condition     = alltrue([for id in var.az_ids : contains(local.usable_az_ids, id)])
-      error_message = "az_ids 里有这个账号用不了的 AZ ID。"
+      error_message = "az_ids に、このアカウントで使えない AZ ID が含まれています。"
     }
   }
 }
 
-# 默认安全组出厂是“组内互通 + 出站全开”。这里不写任何规则 = 把规则清空，
-# 以后每个资源都用自己专门的安全组，不会有人误用默认的。
+# デフォルト SG は初期状態で「グループ内通信可 + 送信すべて許可」。ルールを書かない = ルールを空にする。
+# 各リソースは専用の SG を使い、デフォルト SG を誤って使わないようにする。
 resource "aws_default_security_group" "this" {
   vpc_id = aws_vpc.this.id
   tags   = { Name = "${local.name}-default-sg-do-not-use" }
@@ -60,7 +60,7 @@ resource "aws_internet_gateway" "this" {
   tags   = { Name = "${local.name}-igw" }
 }
 
-# ---------- 三层子网，每层两个 AZ ----------
+# ---------- 3 層のサブネット（各層 2 AZ） ----------
 
 resource "aws_subnet" "public" {
   for_each = local.public_cidrs
@@ -92,9 +92,9 @@ resource "aws_subnet" "db" {
   tags = { Name = "${local.name}-db-${each.key}", Tier = "isolated-db" }
 }
 
-# ---------- 路由表（每排房子门口的导航牌） ----------
+# ---------- ルートテーブル ----------
 
-# public：去外网走大门
+# public: インターネットへは IGW 経由
 resource "aws_route_table" "public" {
   vpc_id = aws_vpc.this.id
   tags   = { Name = "${local.name}-rt-public" }
@@ -113,7 +113,7 @@ resource "aws_route_table_association" "public" {
   route_table_id = aws_route_table.public.id
 }
 
-# app：每个 AZ 一张，去外网先找 NAT
+# app: AZ ごとに 1 つ。インターネットへは NAT 経由
 resource "aws_route_table" "app" {
   for_each = local.az_index
 
@@ -136,7 +136,7 @@ resource "aws_route_table_association" "app" {
   route_table_id = aws_route_table.app[each.key].id
 }
 
-# db：故意一条路由都不加，只剩 AWS 自动带的 local（VPC 内部互通）
+# db: あえてルートを追加しない。自動で入る local（VPC 内通信）だけ
 resource "aws_route_table" "db" {
   vpc_id = aws_vpc.this.id
   tags   = { Name = "${local.name}-rt-db" }

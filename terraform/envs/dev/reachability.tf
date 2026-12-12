@@ -1,10 +1,10 @@
-# Step 1 的验收：用 VPC Reachability Analyzer 证明
-#   db 子网 → Internet Gateway：不通（path_found = false）
-#   app 子网 → 互联网上的 IP：通（经过 NAT 和 IGW，path_found = true，当对照组）
-# 终点设成 IGW 时，分析器只看"能不能直接走 IGW 出去"，不会绕经 NAT，
-# 所以 app 的终点用公网 IP，分析器才会顺着 NAT → IGW 找路。
-# Reachability Analyzer 的起点必须是具体资源，
-# 所以在两个子网里各放一块空网卡（ENI，不收费）当探针。
+# Step 1 の検証: VPC Reachability Analyzer で次を確認する
+#   db サブネット → Internet Gateway: 到達不可（path_found = false）
+#   app サブネット → インターネット上の IP: 到達可（NAT と IGW 経由、path_found = true。対照群）
+# 宛先を IGW にすると「IGW から直接出られるか」だけを調べ、NAT 経由の経路は見ない。
+# そのため app の宛先はパブリック IP にして、NAT → IGW の経路を探させる。
+# Reachability Analyzer の送信元は具体的なリソースである必要があるため、
+# 両サブネットに空の ENI（無料）を 1 つずつ置いて探針にする。
 
 locals {
   probe_internet_ip = "8.8.8.8"
@@ -18,7 +18,7 @@ resource "aws_security_group" "probe" {
   vpc_id      = module.network.vpc_id
 }
 
-# 出站全开：让结果只取决于路由表，而不是被安全组挡住
+# 送信はすべて許可: 結果が SG ではなくルートテーブルだけで決まるようにする
 resource "aws_vpc_security_group_egress_rule" "probe_all" {
   count = var.enable_reachability_check ? 1 : 0
 
@@ -45,11 +45,11 @@ resource "aws_ec2_network_insights_path" "to_igw" {
   protocol = "tcp"
   tags     = { Name = "${var.prefix}-dev-path-${each.key}-to-${each.key == "db" ? "igw" : "internet"}" }
 
-  # db：终点是 IGW 这个资源
+  # db: 宛先は IGW リソース
   destination      = each.key == "db" ? module.network.internet_gateway_id : null
   destination_port = each.key == "db" ? 443 : null
 
-  # app：终点不是 AWS 资源，而是互联网上的地址，只能写在 filter_at_source 里
+  # app: 宛先は AWS リソースではなくインターネット上のアドレスなので、filter_at_source に書く
   dynamic "filter_at_source" {
     for_each = each.key == "app" ? [1] : []
     content {

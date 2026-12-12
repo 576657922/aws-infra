@@ -12,15 +12,15 @@ app = Flask(__name__)
 _table_ready = False
 
 
-# 应用侧的等待上限（Step 7 实验 2 的修复）。
-# 切主时旧主库突然消失、不回任何包，没有这些设置的话，请求会一直等下去，
-# 把 gunicorn 的线程全部占满，连不碰 DB 的 /health 也排不上队。
+# アプリ側の待ち時間の上限（Step 7 実験 2 の改修）。
+# フェイルオーバーで旧プライマリが応答なしに消えると、これらがない場合リクエストが待ち続け、
+# gunicorn のスレッドがすべて埋まって、DB を使わない /health まで処理できなくなる。
 DB_STATEMENT_TIMEOUT_MS = int(os.environ.get("DB_STATEMENT_TIMEOUT_MS", "5000"))
 DB_TCP_USER_TIMEOUT_MS = int(os.environ.get("DB_TCP_USER_TIMEOUT_MS", "5000"))
 
 
 def get_db_conn():
-    """建立到 RDS PostgreSQL 的短连接（短超时 + 强制 TLS）。"""
+    """RDS PostgreSQL への短命な接続を作る（短いタイムアウト + TLS 必須）。"""
     return psycopg.connect(
         host=os.environ["DB_HOST"],
         port=int(os.environ.get("DB_PORT", "5432")),
@@ -28,22 +28,22 @@ def get_db_conn():
         user=os.environ["DB_USER"],
         password=os.environ["DB_PASSWORD"],
         sslmode=os.environ.get("DB_SSLMODE", "require"),
-        # ① 连接阶段：3 秒连不上就放弃
+        # ① 接続: 3 秒でつながらなければ諦める
         connect_timeout=3,
-        # ② 发出去的数据 5 秒没被对方确认，就判定连接已断（应用侧，对方消失也有效）
+        # ② 送ったデータが 5 秒確認されなければ切断とみなす（クライアント側なので相手が消えても効く）
         tcp_user_timeout=DB_TCP_USER_TIMEOUT_MS,
-        # ③ 连接上没动静时探测对方：空闲 3 秒开始，每 1 秒探一次，连续 2 次没回应就断
+        # ③ 無通信時の生存確認: 3 秒アイドルで開始し 1 秒ごとに確認、2 回応答がなければ切断
         keepalives=1,
         keepalives_idle=3,
         keepalives_interval=1,
         keepalives_count=2,
-        # ④ 数据库侧：一条 SQL 超过 5 秒由数据库取消（DB 活着但很慢时有效）
+        # ④ DB 側: 1 つの SQL が 5 秒を超えたら DB が取り消す（DB は生きているが遅いときに効く）
         options=f"-c statement_timeout={DB_STATEMENT_TIMEOUT_MS}",
     )
 
 
 def ensure_table():
-    """启动时自动建表：dev 每天 destroy 重建后，空库无需手动初始化。"""
+    """起動時にテーブルを自動作成する（dev は毎日作り直すので手動の初期化を不要にする）。"""
     global _table_ready
     if _table_ready:
         return
@@ -64,11 +64,11 @@ def ensure_table():
 
 
 def is_fault_injected() -> bool:
-    """预留给 Step 12 坏版本演示用的故障开关。"""
+    """Step 12 の不良バージョン実演用の障害スイッチ。"""
     return os.environ.get("FAULT_DB_500", "false").lower() == "true"
 
 
-# 启动时先尝试建表；若 DB 尚未就绪不阻止进程启动，保证 /health 可正常响应
+# 起動時にテーブル作成を試みる。DB がまだ準備できていなくてもプロセスは起動し、/health は応答できるようにする
 try:
     if os.environ.get("DB_HOST"):
         ensure_table()
@@ -78,7 +78,7 @@ except Exception as exc:
 
 @app.get("/health")
 def health():
-    """纯健康检查：故意不碰数据库，避免 DB 抖动把整层 ECS 任务全部拉死。"""
+    """ヘルスチェック専用。DB の不調で ECS タスクが全部 unhealthy にならないよう、あえて DB を見ない。"""
     return jsonify({"status": "ok", "env": os.environ.get("APP_ENV", "unknown")}), 200
 
 

@@ -14,7 +14,7 @@ locals {
   disrupt_subnet_arn = "arn:aws:ec2:${local.region}:${local.account_id}:subnet/${local.disrupt_subnet_id}"
 }
 
-# FIS 做实验时扮演的角色：只有 FIS 服务能扮演，而且只能是本账号发起的实验
+# FIS が実験で引き受けるロール。FIS サービスだけが、このアカウントの実験のときだけ引き受けられる
 data "aws_iam_policy_document" "assume" {
   statement {
     actions = ["sts:AssumeRole"]
@@ -40,9 +40,9 @@ resource "aws_iam_role" "fis" {
   assume_role_policy = data.aws_iam_policy_document.assume.json
 }
 
-# 最小权限：只能停这个集群的任务、只能重启这一台 DB、只能给这一个子网换 NACL
+# 最小権限: このクラスターのタスクの停止、この DB の再起動、このサブネットの NACL 差し替えだけ
 data "aws_iam_policy_document" "fis" {
-  # 实验 1：停 ECS 任务
+  # 実験 1: ECS タスクの停止
   statement {
     sid       = "EcsStopTask"
     actions   = ["ecs:StopTask", "ecs:DescribeTasks"]
@@ -59,7 +59,7 @@ data "aws_iam_policy_document" "fis" {
     }
   }
 
-  # 实验 2：RDS 强制切主
+  # 実験 2: RDS の強制フェイルオーバー
   statement {
     sid       = "RdsReboot"
     actions   = ["rds:RebootDBInstance"]
@@ -71,8 +71,8 @@ data "aws_iam_policy_document" "fis" {
     resources = ["*"]
   }
 
-  # 实验 3：断 AZ。FIS 会复制一份 NACL，打上 managedByFIS=true 标签，加拒绝规则，
-  # 换到目标子网上；结束后换回原来的 NACL 并删掉复制品
+  # 実験 3: AZ 分断。FIS は NACL を複製して managedByFIS=true タグを付け、拒否ルールを足して
+  # 対象サブネットに付け替える。終了後は元の NACL に戻し、複製を削除する
   statement {
     sid       = "NaclCreateOnVpc"
     actions   = ["ec2:CreateNetworkAcl"]
@@ -136,7 +136,7 @@ data "aws_iam_policy_document" "fis" {
     resources = ["*"]
   }
 
-  # 三个动作都会用标签 API 解析目标
+  # 3 つのアクションとも、ターゲットの解決にタグ API を使う
   statement {
     sid       = "ResolveTargets"
     actions   = ["tag:GetResources"]
