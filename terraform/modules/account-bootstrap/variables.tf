@@ -1,30 +1,30 @@
 variable "prefix" {
-  description = "资源命名前缀，如 pf"
+  description = "リソース命名の接頭辞（例: pf）"
   type        = string
 }
 
 variable "env" {
-  description = "环境名：dev / prod"
+  description = "環境名: dev / prod"
   type        = string
 }
 
 variable "github_repository" {
-  description = "<owner>/<repo>，OIDC 信任策略用"
+  description = "<owner>/<repo>。OIDC の信頼ポリシーで使う"
   type        = string
 }
 
 variable "plan_subjects" {
-  description = "plan 角色允许的 OIDC sub 后缀（拼在 repo:<owner>/<repo>: 之后）"
+  description = "plan ロールに許可する OIDC sub の後半（repo:<owner>/<repo>: の後ろにつなげる）"
   type        = list(string)
 }
 
 variable "apply_subjects" {
-  description = "apply 角色允许的 OIDC sub 后缀（拼在 repo:<owner>/<repo>: 之后）"
+  description = "apply ロールに許可する OIDC sub の後半（repo:<owner>/<repo>: の後ろにつなげる）"
   type        = list(string)
 }
 
 variable "noncurrent_version_expiration_days" {
-  description = "state 旧版本保留天数"
+  description = "state の旧バージョンの保持日数"
   type        = number
-  default     = 90 # 【猜测】90 天，够回滚也不至于堆积
+  default     = 90 # 【推測】90 日あればロールバックに足り、溜まりすぎない
 }

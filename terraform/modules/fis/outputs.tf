@@ -1,5 +1,5 @@
 output "experiment_template_ids" {
-  description = "aws fis start-experiment --experiment-template-id 用的 ID"
+  description = "aws fis start-experiment --experiment-template-id に渡す ID"
   value = {
     ecs_stop_task = aws_fis_experiment_template.ecs_stop_task.id
     rds_failover  = aws_fis_experiment_template.rds_failover.id
@@ -8,7 +8,7 @@ output "experiment_template_ids" {
 }
 
 output "disrupt_subnet_id" {
-  description = "实验 3 会断掉的子网"
+  description = "実験 3 で分断されるサブネット"
   value       = local.disrupt_subnet_id
 }
 

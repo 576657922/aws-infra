@@ -10,7 +10,7 @@ output "internet_gateway_id" {
   value = aws_internet_gateway.this.id
 }
 
-# 列表顺序和 az_ids 一致
+# リストの順序は az_ids と同じ
 output "public_subnet_ids" {
   value = [for id in var.az_ids : aws_subnet.public[id].id]
 }

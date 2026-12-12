@@ -1,7 +1,7 @@
 # ==============================================================================
-# IAM 两个角色严格分开（面试高频必考）：
-#   1. 任务执行角色（Execution Role）：ECS 平台自己用——拉镜像、取 DB 密码、写日志
-#   2. 任务角色（Task Role）：容器里跑的程序用——业务访问 AWS + ECS Exec 的 ssmmessages
+# IAM ロールは 2 つに分ける:
+#   1. タスク実行ロール（Execution Role）: ECS 基盤が使う。イメージの pull、DB パスワードの取得、ログ出力
+#   2. タスクロール（Task Role）: コンテナ内のアプリが使う。AWS への業務アクセスと ECS Exec の ssmmessages
 # ==============================================================================
 
 data "aws_iam_policy_document" "ecs_task_assume" {
@@ -14,7 +14,7 @@ data "aws_iam_policy_document" "ecs_task_assume" {
   }
 }
 
-# ---------- 1. 任务执行角色（ECS 平台启动容器用） ----------
+# ---------- 1. タスク実行ロール（ECS 基盤がコンテナを起動するときに使う） ----------
 resource "aws_iam_role" "execution" {
   name               = "${local.name}-ecs-exec"
   assume_role_policy = data.aws_iam_policy_document.ecs_task_assume.json
@@ -22,13 +22,13 @@ resource "aws_iam_role" "execution" {
   tags = { Name = "${local.name}-ecs-exec" }
 }
 
-# AWS 官方托管策略：允许从 ECR 拉镜像、往 CloudWatch Logs 写日志
+# AWS 管理ポリシー: ECR からの pull と CloudWatch Logs への書き込み
 resource "aws_iam_role_policy_attachment" "execution_managed" {
   role       = aws_iam_role.execution.name
   policy_arn = "arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy"
 }
 
-# 最小权限补充：只允许读取当前环境 RDS 对应的那一条 Secrets Manager 密钥
+# 最小権限の追加: この環境の RDS 用シークレット 1 つだけを読める
 data "aws_iam_policy_document" "execution_secrets" {
   statement {
     sid       = "ReadDbMasterSecret"
@@ -52,7 +52,7 @@ resource "aws_iam_role_policy" "execution_secrets" {
   policy = data.aws_iam_policy_document.execution_secrets.json
 }
 
-# ---------- 2. 任务角色（容器内部进程使用） ----------
+# ---------- 2. タスクロール（コンテナ内のプロセスが使う） ----------
 resource "aws_iam_role" "task" {
   name               = "${local.name}-ecs-task"
   assume_role_policy = data.aws_iam_policy_document.ecs_task_assume.json
@@ -60,7 +60,7 @@ resource "aws_iam_role" "task" {
   tags = { Name = "${local.name}-ecs-task" }
 }
 
-# ECS Exec 必需的 ssmmessages 权限：挂在任务角色上，挂错到执行角色会进不去容器
+# ECS Exec に必要な ssmmessages 権限はタスクロールに付ける。実行ロールに付けてもコンテナに入れない
 data "aws_iam_policy_document" "task_ecs_exec" {
   statement {
     sid = "AllowEcsExecChannels"

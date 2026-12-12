@@ -2,7 +2,7 @@ locals {
   name = "${var.prefix}-${var.env}"
 }
 
-# 1. DB 子网组：告诉 RDS 可以放在哪些子网（至少两个 AZ）
+# 1. DB サブネットグループ: RDS を置けるサブネット（2 AZ 以上）
 resource "aws_db_subnet_group" "this" {
   name       = "${local.name}-db"
   subnet_ids = var.db_subnet_ids
@@ -10,8 +10,8 @@ resource "aws_db_subnet_group" "this" {
   tags = { Name = "${local.name}-db" }
 }
 
-# 2. 数据库的安全组：只开门，不出门
-# aws_security_group 新建时会删掉 AWS 默认的“出站全放行”，这里也不加出站规则
+# 2. DB の SG: 受信のみ、送信なし
+# aws_security_group は作成時にデフォルトの「送信すべて許可」を消す。送信ルールも追加しない
 resource "aws_security_group" "db" {
   name        = "${local.name}-db"
   description = "RDS PostgreSQL, ingress 5432 from allowed security groups only"
@@ -20,7 +20,7 @@ resource "aws_security_group" "db" {
   tags = { Name = "${local.name}-db" }
 }
 
-# 3. 入站规则：来源写安全组，不写 IP 段
+# 3. 受信ルール: 送信元は CIDR ではなく SG で指定
 resource "aws_vpc_security_group_ingress_rule" "from_allowed" {
   for_each = var.allowed_security_groups
 
@@ -34,7 +34,7 @@ resource "aws_vpc_security_group_ingress_rule" "from_allowed" {
   tags = { Name = "${local.name}-db-from-${each.key}" }
 }
 
-# 4. 数据库本体
+# 4. DB インスタンス本体
 resource "aws_db_instance" "this" {
   identifier = "${local.name}-db"
 
@@ -42,22 +42,22 @@ resource "aws_db_instance" "this" {
   engine_version = var.engine_version
   instance_class = var.instance_class
 
-  # 延长支持（Extended Support）默认是开的：官方支持到期后自动进入延长支持，
-  # 每个 vCPU 每小时 0.12 美元（micro 有 2 个 vCPU，是实例本身价格的约 10 倍）。
-  # 明确关掉，免得不知不觉被收费
+  # 延長サポート（Extended Support）は既定で有効。標準サポート終了後に自動で延長サポートに入り、
+  # vCPU あたり $0.12 / 時間かかる（micro は 2 vCPU で、インスタンス料金の約 10 倍）。
+  # 気づかないうちに課金されないよう明示的に無効化
   engine_lifecycle_support = "open-source-rds-extended-support-disabled"
 
   allocated_storage = var.allocated_storage
   storage_type      = "gp3"
 
-  # 加密只能建库时打开。kms_key_id 为 null 时用 aws/rds
+  # 暗号化は作成時にしか有効にできない。kms_key_id が null なら aws/rds を使う
   storage_encrypted = true
   kms_key_id        = var.kms_key_id
 
   db_name  = var.db_name
   username = var.master_username
 
-  # 密码由 RDS 生成，放进 Secrets Manager。代码和 tfstate 里都没有密码
+  # パスワードは RDS が生成して Secrets Manager に保存。コードにも tfstate にも残らない
   manage_master_user_password = true
 
   db_subnet_group_name   = aws_db_subnet_group.this.name
@@ -65,10 +65,10 @@ resource "aws_db_instance" "this" {
   publicly_accessible    = false
   multi_az               = var.multi_az
 
-  # 自动备份：保留期内可以恢复到任意时刻（PITR）。时间都是 UTC
+  # 自動バックアップ: 保持期間内なら任意の時点に復元できる（PITR）。時刻はすべて UTC
   backup_retention_period = var.backup_retention_days
   backup_window           = "17:00-17:30"         # JST 02:00-02:30
-  maintenance_window      = "sun:18:00-sun:18:30" # JST 周一 03:00-03:30
+  maintenance_window      = "sun:18:00-sun:18:30" # JST 月曜 03:00-03:30
   copy_tags_to_snapshot   = true
 
   auto_minor_version_upgrade = true

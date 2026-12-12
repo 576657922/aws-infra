@@ -1,8 +1,8 @@
 # ==============================================================================
-# AWS WAFv2（必须建在 us-east-1，scope = CLOUDFRONT）：
-#   1. 3 组 AWS 托管规则（IP 信誉 / 常见 Web 攻击 / 已知恶意输入）
-#   2. 1 条单 IP 速率限制规则
-#   3. 日志写进 us-east-1 的 CloudWatch Logs（名称必须以 aws-waf-logs- 开头）
+# AWS WAFv2（us-east-1 に作る必要がある。scope = CLOUDFRONT）:
+#   1. AWS マネージドルール 3 つ（IP 評価 / 一般的な Web 攻撃 / 既知の悪性入力）
+#   2. 1 IP あたりのレート制限ルール 1 つ
+#   3. ログは us-east-1 の CloudWatch Logs へ（名前は aws-waf-logs- で始める必要がある）
 # ==============================================================================
 
 data "aws_caller_identity" "current" {}
@@ -18,7 +18,7 @@ resource "aws_wafv2_web_acl" "this" {
     allow {}
   }
 
-  # 规则 1：AWS 威胁情报恶意 IP 黑名单
+  # ルール 1: AWS の脅威インテリジェンスに基づく悪性 IP リスト
   rule {
     name     = "AWSManagedRulesAmazonIpReputationList"
     priority = 10
@@ -41,7 +41,7 @@ resource "aws_wafv2_web_acl" "this" {
     }
   }
 
-  # 规则 2：常见 Web 攻击（XSS、SQL 注入、路径遍历等核心规则集）
+  # ルール 2: 一般的な Web 攻撃（XSS、SQL インジェクション、パストラバーサルなどのコアルールセット）
   rule {
     name     = "AWSManagedRulesCommonRuleSet"
     priority = 20
@@ -64,7 +64,7 @@ resource "aws_wafv2_web_acl" "this" {
     }
   }
 
-  # 规则 3：已知恶意输入（Log4j 等 CVE 利用特征）
+  # ルール 3: 既知の悪性入力（Log4j などの CVE 攻撃パターン）
   rule {
     name     = "AWSManagedRulesKnownBadInputsRuleSet"
     priority = 30
@@ -87,7 +87,7 @@ resource "aws_wafv2_web_acl" "this" {
     }
   }
 
-  # 规则 4：单 IP 速率限制（5 分钟内超过阈值直接 429/403 拦截）
+  # ルール 4: 1 IP あたりのレート制限（5 分間で閾値を超えたらブロック）
   rule {
     name     = "RateLimitPerIp"
     priority = 40
@@ -119,7 +119,7 @@ resource "aws_wafv2_web_acl" "this" {
   tags = { Name = "${local.name}-cf-waf" }
 }
 
-# WAF 日志组：必须建在 us-east-1，且名称必须以 aws-waf-logs- 开头
+# WAF のロググループ: us-east-1 に作り、名前は aws-waf-logs- で始める
 resource "aws_cloudwatch_log_group" "waf" {
   provider = aws.us_east_1
 
@@ -129,7 +129,7 @@ resource "aws_cloudwatch_log_group" "waf" {
   tags = { Name = "aws-waf-logs-${local.name}" }
 }
 
-# 允许 AWS 日志投递服务往该日志组写 WAF 拦截记录
+# AWS のログ配信サービスがこのロググループに書き込めるようにする
 data "aws_iam_policy_document" "waf_log_policy" {
   statement {
     sid     = "AWSLogDeliveryWrite"

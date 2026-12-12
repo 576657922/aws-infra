@@ -1,9 +1,9 @@
 # ==============================================================================
-# 安全组链（一层只认前一层）：
+# SG の連鎖（各層は 1 つ前の層からだけ受け付ける）:
 #   (Step 4 CloudFront) → sg-alb(:80) → sg-task(:8080) → sg-db(:5432)
 # ==============================================================================
 
-# ---------- ALB 安全组 ----------
+# ---------- ALB の SG ----------
 resource "aws_security_group" "alb" {
   name        = "${local.name}-alb"
   description = "Internal ALB for ECS service"
@@ -12,7 +12,7 @@ resource "aws_security_group" "alb" {
   tags = { Name = "${local.name}-alb" }
 }
 
-# Step 4 接入 CloudFront 后，只放行 CloudFront VPC Origin 的安全组
+# Step 4 で CloudFront に接続した後は、CloudFront VPC origin の SG だけを許可
 resource "aws_vpc_security_group_ingress_rule" "alb_from_allowed" {
   for_each = var.alb_allowed_security_groups
 
@@ -26,7 +26,7 @@ resource "aws_vpc_security_group_ingress_rule" "alb_from_allowed" {
   tags = { Name = "${local.name}-alb-from-${each.key}" }
 }
 
-# Step 3 验收用：允许通过 ECS Exec 从容器内部 curl internal ALB
+# Step 3 の検証用: ECS Exec でコンテナ内から internal ALB に curl できるようにする
 resource "aws_vpc_security_group_ingress_rule" "alb_from_ecs" {
   count = var.allow_ecs_to_alb ? 1 : 0
 
@@ -40,7 +40,7 @@ resource "aws_vpc_security_group_ingress_rule" "alb_from_ecs" {
   tags = { Name = "${local.name}-alb-from-ecs" }
 }
 
-# ALB 出站：只放行到 ECS 任务安全组的应用端口
+# ALB の送信: ECS タスクの SG のアプリポートだけ
 resource "aws_vpc_security_group_egress_rule" "alb_to_task" {
   security_group_id            = aws_security_group.alb.id
   referenced_security_group_id = aws_security_group.task.id
@@ -52,7 +52,7 @@ resource "aws_vpc_security_group_egress_rule" "alb_to_task" {
   tags = { Name = "${local.name}-alb-to-task" }
 }
 
-# ---------- ECS 任务安全组 ----------
+# ---------- ECS タスクの SG ----------
 resource "aws_security_group" "task" {
   name        = "${local.name}-ecs-task"
   description = "ECS Fargate tasks, ingress from internal ALB only"
@@ -61,7 +61,7 @@ resource "aws_security_group" "task" {
   tags = { Name = "${local.name}-ecs-task" }
 }
 
-# 任务入站：只认 ALB 安全组发来的应用端口，不放行其他任何来源（也不开 22 端口）
+# タスクの受信: ALB の SG からのアプリポートだけ。ほかは一切許可しない（22 番も開けない）
 resource "aws_vpc_security_group_ingress_rule" "task_from_alb" {
   security_group_id            = aws_security_group.task.id
   referenced_security_group_id = aws_security_group.alb.id
@@ -73,7 +73,7 @@ resource "aws_vpc_security_group_ingress_rule" "task_from_alb" {
   tags = { Name = "${local.name}-task-from-alb" }
 }
 
-# 任务出站 1：连 RDS PostgreSQL（只放行到 DB 安全组的 5432）
+# タスクの送信 1: RDS PostgreSQL（DB の SG の 5432 だけ）
 resource "aws_vpc_security_group_egress_rule" "task_to_db" {
   security_group_id            = aws_security_group.task.id
   referenced_security_group_id = var.db_security_group_id
@@ -85,8 +85,8 @@ resource "aws_vpc_security_group_egress_rule" "task_to_db" {
   tags = { Name = "${local.name}-task-to-db" }
 }
 
-# 任务出站 2：443 HTTPS 出站（拉 ECR 镜像、取 Secrets Manager、写 Logs、连 SSM 中转）
-# trivy:ignore:AVD-AWS-0104 走 NAT 访问 AWS 托管 API（ECR/Secrets Manager/Logs/SSM）需开放 443 出站；见 ADR 0003
+# タスクの送信 2: 443（ECR からの pull、Secrets Manager、Logs、ECS Exec の SSM）
+# trivy:ignore:AVD-AWS-0104 NAT 経由で AWS API（ECR / Secrets Manager / Logs / SSM）に出るため 443 の送信が必要。ADR-0003 参照
 resource "aws_vpc_security_group_egress_rule" "task_https_out" {
   security_group_id = aws_security_group.task.id
   cidr_ipv4         = "0.0.0.0/0"
@@ -98,7 +98,7 @@ resource "aws_vpc_security_group_egress_rule" "task_https_out" {
   tags = { Name = "${local.name}-task-https-out" }
 }
 
-# 任务出站 3：VPC 内部 DNS 解析（10.x.0.2:53），没开的话域名全解析不了
+# タスクの送信 3: VPC 内 DNS（10.x.0.2:53）。開けないと名前解決ができない
 resource "aws_vpc_security_group_egress_rule" "task_dns_udp" {
   security_group_id = aws_security_group.task.id
   cidr_ipv4         = var.vpc_cidr
@@ -121,7 +121,7 @@ resource "aws_vpc_security_group_egress_rule" "task_dns_tcp" {
   tags = { Name = "${local.name}-task-dns-tcp" }
 }
 
-# 任务出站 4（Step 3 验收开关）：从容器内部 curl internal ALB 80 端口
+# タスクの送信 4（Step 3 の検証用スイッチ）: コンテナ内から internal ALB の 80 番へ
 resource "aws_vpc_security_group_egress_rule" "task_to_alb" {
   count = var.allow_ecs_to_alb ? 1 : 0
 
@@ -136,7 +136,7 @@ resource "aws_vpc_security_group_egress_rule" "task_to_alb" {
 }
 
 # ==============================================================================
-# internal ALB（放在 private-app 子网，没有公网 IP，外网直连不了）
+# internal ALB（private-app サブネットに置く。パブリック IP がなく、外から直接届かない）
 # ==============================================================================
 
 resource "aws_lb" "this" {
@@ -155,7 +155,7 @@ resource "aws_lb_target_group" "app" {
   port                 = var.container_port
   protocol             = "HTTP"
   vpc_id               = var.vpc_id
-  target_type          = "ip" # Fargate awsvpc 模式必须用 ip
+  target_type          = "ip" # Fargate（awsvpc）では ip が必須
   deregistration_delay = 30
 
   health_check {
@@ -171,7 +171,7 @@ resource "aws_lb_target_group" "app" {
   tags = { Name = "${local.name}-app-tg" }
 }
 
-# trivy:ignore:AVD-AWS-0054 internal ALB 仅在 VPC 内网可达，外网 TLS 在 Step 4 CloudFront 终结
+# trivy:ignore:AVD-AWS-0054 internal ALB は VPC 内からしか届かない。外部向け TLS は CloudFront で終端（Step 4）
 resource "aws_lb_listener" "http" {
   load_balancer_arn = aws_lb.this.arn
   port              = 80

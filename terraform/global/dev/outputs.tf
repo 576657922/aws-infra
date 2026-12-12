@@ -14,7 +14,7 @@ output "hosted_zone_id" {
   value = aws_route53_zone.dev.zone_id
 }
 
-# 把这 4 条 NS 记录一次性填到 DomainRegistry.com 的 dev 子域名下即可完成委任
+# この 4 つの NS レコードを DomainRegistry.com の dev サブドメインに登録すれば委任が完了する
 output "hosted_zone_name_servers" {
   value = aws_route53_zone.dev.name_servers
 }

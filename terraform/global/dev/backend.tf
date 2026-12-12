@@ -1,5 +1,5 @@
-# global 常驻层：放 ECR（以及 Step 4 的托管区、ACM），
-# 和 envs/dev 用不同的 state key，平时 destroy envs/dev 不会动到这里。
+# global 常駐層: ECR（と Step 4 のホストゾーン・ACM）を置く。
+# envs/dev とは state key を分けているので、envs/dev を destroy してもここは消えない。
 terraform {
   backend "s3" {
     bucket       = "pf-dev-tfstate-663442447240"

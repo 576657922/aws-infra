@@ -1,5 +1,5 @@
-# AWS Backup：在 RDS 自带的自动备份之外，再做一份集中管理的每日备份。
-# 二期要把这份备份复制到大阪，所以先把框架搭好。dev 默认不建。
+# AWS Backup: RDS の自動バックアップとは別に、一元管理の日次バックアップを取る。
+# 第 2 フェーズで大阪へコピーするため、枠組みだけ先に用意。dev では既定で作らない。
 
 data "aws_iam_policy_document" "backup_assume" {
   statement {
@@ -46,7 +46,7 @@ resource "aws_backup_plan" "daily" {
   rule {
     rule_name         = "daily"
     target_vault_name = aws_backup_vault.this[0].name
-    schedule          = "cron(0 18 * * ? *)" # JST 03:00，每天一次，RPO 最长 24 小时
+    schedule          = "cron(0 18 * * ? *)" # JST 03:00 に 1 日 1 回。RPO は最大 24 時間
 
     lifecycle {
       delete_after = var.aws_backup_retention_days

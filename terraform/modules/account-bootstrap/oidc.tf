@@ -1,4 +1,4 @@
-# GitHub Actions OIDC Provider。AWS 现在自己校验 GitHub 的证书，thumbprint 不再需要手填。
+# GitHub Actions の OIDC プロバイダー。現在は AWS が GitHub の証明書を自前で検証するため、thumbprint の手入力は不要。
 resource "aws_iam_openid_connect_provider" "github" {
   url            = "https://token.actions.githubusercontent.com"
   client_id_list = ["sts.amazonaws.com"]
@@ -21,7 +21,7 @@ data "aws_iam_policy_document" "plan_trust" {
       variable = "token.actions.githubusercontent.com:aud"
       values   = ["sts.amazonaws.com"]
     }
-    # 用 StringEquals 精确匹配，不用通配符，避免放进别的分支或 fork
+    # ワイルドカードではなく StringEquals で完全一致させ、他のブランチや fork を通さない
     condition {
       test     = "StringEquals"
       variable = "token.actions.githubusercontent.com:sub"
@@ -50,7 +50,7 @@ data "aws_iam_policy_document" "apply_trust" {
   }
 }
 
-# ---------- plan 角色：只读 + 只能动 .tflock ----------
+# ---------- plan ロール: 読み取り + .tflock の操作のみ ----------
 resource "aws_iam_role" "plan" {
   name                 = "${var.prefix}-${var.env}-gha-plan"
   assume_role_policy   = data.aws_iam_policy_document.plan_trust.json
@@ -86,16 +86,16 @@ resource "aws_iam_role_policy" "plan_state" {
   policy = data.aws_iam_policy_document.plan_state.json
 }
 
-# ---------- apply 角色 ----------
+# ---------- apply ロール ----------
 resource "aws_iam_role" "apply" {
   name                 = "${var.prefix}-${var.env}-gha-apply"
   assume_role_policy   = data.aws_iam_policy_document.apply_trust.json
   max_session_duration = 3600
 }
 
-# 【猜测】apply 先挂 AdministratorAccess：env 层要建 VPC/ECS/RDS/CloudFront/WAF/IAM/FIS，
-# 一开始就收窄会频繁卡权限。靠信任策略（只认 GitHub Environment）+ prod 手动批准来兜底，
-# 第二阶段再加 permissions boundary 或改成自定义策略。面试时可以把这个取舍写进 ADR。
+# 【推測】apply には当面 AdministratorAccess を付ける。envs 層で VPC / ECS / RDS / CloudFront / WAF / IAM / FIS を作るため、
+# 最初から絞ると権限不足で頻繁に止まる。信頼ポリシー（GitHub Environment のみ許可）と prod の手動承認で補い、
+# 第 2 フェーズで permissions boundary かカスタムポリシーに絞る。
 resource "aws_iam_role_policy_attachment" "apply_admin" {
   role       = aws_iam_role.apply.name
   policy_arn = "arn:aws:iam::aws:policy/AdministratorAccess"

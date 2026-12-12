@@ -2,7 +2,7 @@ locals {
   name = "${var.prefix}-${var.env}"
 }
 
-# 1. 容器日志组：设 7 天自动过期，防止日志无限累积收费
+# 1. コンテナのロググループ: 7 日で期限切れにし、ログが溜まって課金され続けないようにする
 resource "aws_cloudwatch_log_group" "app" {
   name              = "/ecs/${local.name}-app"
   retention_in_days = var.log_retention_days
@@ -10,7 +10,7 @@ resource "aws_cloudwatch_log_group" "app" {
   tags = { Name = "/ecs/${local.name}-app" }
 }
 
-# 2. ECS 集群：开启 Container Insights，Step 6 用来监控 RunningTaskCount < DesiredTaskCount
+# 2. ECS クラスター: Container Insights を有効化（Step 6 で RunningTaskCount < DesiredTaskCount の監視に使う）
 resource "aws_ecs_cluster" "this" {
   name = "${local.name}-cluster"
 
@@ -33,7 +33,7 @@ resource "aws_ecs_cluster_capacity_providers" "this" {
   }
 }
 
-# 3. 任务定义：规定镜像、CPU/内存、ARM64 架构、双角色、以及启动时从 Secrets Manager 注入密码
+# 3. タスク定義: イメージ、CPU / メモリ、ARM64、2 つのロール、起動時に Secrets Manager からパスワードを注入
 resource "aws_ecs_task_definition" "this" {
   family                   = "${local.name}-app"
   network_mode             = "awsvpc"
@@ -62,7 +62,7 @@ resource "aws_ecs_task_definition" "this" {
         }
       ]
 
-      # ECS Exec 推荐打开 initProcessEnabled，回收子进程防止僵尸进程
+      # ECS Exec では initProcessEnabled が推奨（子プロセスを回収してゾンビプロセスを防ぐ）
       linuxParameters = {
         initProcessEnabled = true
       }
@@ -75,7 +75,7 @@ resource "aws_ecs_task_definition" "this" {
         { name = "FAULT_DB_500", value = tostring(var.fault_db_500) },
       ]
 
-      # 直接从 RDS 托管的 Secrets Manager JSON 里提取 username 和 password，不经过代码和 tfstate
+      # RDS 管理の Secrets Manager の JSON から username と password を直接取り出す。コードや tfstate を通らない
       secrets = [
         {
           name      = "DB_USER"
@@ -101,7 +101,7 @@ resource "aws_ecs_task_definition" "this" {
   tags = { Name = "${local.name}-app" }
 }
 
-# 4. ECS 服务：维持跨 2 AZ 的任务数、挂 internal ALB、开熔断自动回滚和 ECS Exec
+# 4. ECS サービス: 2 AZ でタスク数を維持、internal ALB に登録、サーキットブレーカー（自動ロールバック）と ECS Exec を有効化
 resource "aws_ecs_service" "this" {
   name                              = "${local.name}-app"
   cluster                           = aws_ecs_cluster.this.id
@@ -128,7 +128,7 @@ resource "aws_ecs_service" "this" {
     container_port   = var.container_port
   }
 
-  # 防止后续 terraform apply 把 CI 新发布的版本或 Auto Scaling 扩容后的数量打回原样
+  # 後の terraform apply で、CI がデプロイしたバージョンや Auto Scaling 後のタスク数を元に戻さないようにする
   lifecycle {
     ignore_changes = [task_definition, desired_count]
   }
