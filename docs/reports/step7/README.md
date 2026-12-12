@@ -55,21 +55,21 @@ CloudWatch アラーム → SNS → AWS Chatbot（Amazon Q）→ Slack `#aws-ale
 
 | # | アラーム | 状態 | CloudWatch 状態変化（JST） | Slack 到達（JST） | 遅延 | 対応する試験 | Slack | スクリーンショット |
 | :--- | :--- | :--- | :--- | :--- | ---: | :--- | :--- | :--- |
-| 1 | `pf-dev-alb-healthy-hosts-low` | `ALARM`（データなしを breaching 扱い） | 記録なし※ | 15:50:15 | — | 環境構築中（試験ではない） | [ALARM](https://aws-infra-ops.slack.com/archives/C0CR2MQKTCM/p1796971815257119) | `slack-build-alarm.png` |
-| | | `OK` | 16:06:11.230 | 16:06:15 | 約 4.2 秒 | | [OK](https://aws-infra-ops.slack.com/archives/C0CR2MQKTCM/p1796972775422059) | `slack-build-ok.png` |
-| 2 | `pf-dev-ecs-cpu-high` | `ALARM`（87.84%、87.79%、83.98%） | 16:20:55.869 | 16:21:00 | 約 4.5 秒 | 負荷試験の 60 VU（[01](01-負荷試験.md) §4.3） | [ALARM](https://aws-infra-ops.slack.com/archives/C0CR2MQKTCM/p1796973660370479) | `slack-loadtest-alarm.png` |
-| | | `OK` | 16:23:55.876 | 16:24:00 | 約 4.4 秒 | | [OK](https://aws-infra-ops.slack.com/archives/C0CR2MQKTCM/p1796973840315089) | `slack-loadtest-ok.png` |
-| 3 | `pf-dev-alb-unhealthy-hosts` | `ALARM`（07:33 / 07:34 UTC 各 1.0） | 16:37:36.762 | 16:37:40 | 約 4.2 秒 | 実験 3: AZ 分断（[03](03-障害試験-AZ分断.md) §3.3） | [ALARM](https://aws-infra-ops.slack.com/archives/C0CR2MQKTCM/p1796974660935399) | `slack-exp3-alarm.png` |
-| | | `OK` | 16:41:36.761 | 16:41:41 | 約 4.4 秒 | | [OK](https://aws-infra-ops.slack.com/archives/C0CR2MQKTCM/p1796974901173689) | `slack-exp3-ok.png` |
-| 4 | `pf-dev-alb-unhealthy-hosts` | `ALARM`（07:46 UTC 1.0、07:47 UTC 2.0） | 16:50:36.763 | 16:50:41 | 約 5.0 秒 | 実験 2: RDS フェイルオーバー（[04](04-障害試験-RDSフェイルオーバー.md) §3.4） | [ALARM](https://aws-infra-ops.slack.com/archives/C0CR2MQKTCM/p1796975441756269) | `slack-exp2-alarm.png` |
-| | | `OK` | 16:51:36.759 | 16:51:41 | 約 4.3 秒 | | [OK](https://aws-infra-ops.slack.com/archives/C0CR2MQKTCM/p1796975501038689) | `slack-exp2-ok.png` |
+| 1 | `pf-dev-alb-healthy-hosts-low` | `ALARM`（データなしを breaching 扱い） | 記録なし※ | 15:50:15 | — | 環境構築中（試験ではない） | [ALARM](https://aws-infra-ops.slack.com/archives/C0CR2MQKTCM/p1796971815257119) | [slack-build-alarm.png](slack-build-alarm.png) |
+| | | `OK` | 16:06:11.230 | 16:06:15 | 約 4.2 秒 | | [OK](https://aws-infra-ops.slack.com/archives/C0CR2MQKTCM/p1796972775422059) | [slack-build-ok.png](slack-build-ok.png) |
+| 2 | `pf-dev-ecs-cpu-high` | `ALARM`（87.84%、87.79%、83.98%） | 16:20:55.869 | 16:21:00 | 約 4.5 秒 | 負荷試験の 60 VU（[01](01-負荷試験.md) §4.3） | [ALARM](https://aws-infra-ops.slack.com/archives/C0CR2MQKTCM/p1796973660370479) | [slack-loadtest-alarm.png](slack-loadtest-alarm.png) |
+| | | `OK` | 16:23:55.876 | 16:24:00 | 約 4.4 秒 | | [OK](https://aws-infra-ops.slack.com/archives/C0CR2MQKTCM/p1796973840315089) | [slack-loadtest-ok.png](slack-loadtest-ok.png) |
+| 3 | `pf-dev-alb-unhealthy-hosts` | `ALARM`（07:33 / 07:34 UTC 各 1.0） | 16:37:36.762 | 16:37:40 | 約 4.2 秒 | 実験 3: AZ 分断（[03](03-障害試験-AZ分断.md) §3.3） | [ALARM](https://aws-infra-ops.slack.com/archives/C0CR2MQKTCM/p1796974660935399) | [slack-exp3-alarm.png](slack-exp3-alarm.png) |
+| | | `OK` | 16:41:36.761 | 16:41:41 | 約 4.4 秒 | | [OK](https://aws-infra-ops.slack.com/archives/C0CR2MQKTCM/p1796974901173689) | [slack-exp3-ok.png](slack-exp3-ok.png) |
+| 4 | `pf-dev-alb-unhealthy-hosts` | `ALARM`（07:46 UTC 1.0、07:47 UTC 2.0） | 16:50:36.763 | 16:50:41 | 約 5.0 秒 | 実験 2: RDS フェイルオーバー（[04](04-障害試験-RDSフェイルオーバー.md) §3.4） | [ALARM](https://aws-infra-ops.slack.com/archives/C0CR2MQKTCM/p1796975441756269) | [slack-exp2-alarm.png](slack-exp2-alarm.png) |
+| | | `OK` | 16:51:36.759 | 16:51:41 | 約 4.3 秒 | | [OK](https://aws-infra-ops.slack.com/archives/C0CR2MQKTCM/p1796975501038689) | [slack-exp2-ok.png](slack-exp2-ok.png) |
 
 ※ [`evidence/alarm-history-tokyo.txt`](evidence/alarm-history-tokyo.txt) は 16:03 以降の記録のみで、15:50 の `ALARM` は含まれていない（構築直後の初期 `OK` も一部しか含まれていない）。
 
 - **通知経路は正常に動いた**。CloudWatch の状態変化から Slack に届くまでの遅延は、6 件すべて約 4〜5 秒だった。
 - **実験 1（ECS タスク停止、16:26）では通知が 1 件もなかった**。目標の「1 台停止では人を起こさない」どおり。
 - **実験 2 の全面停止（約 77 秒）の間には通知が届かず**、最初の通知はサービスが戻ってから約 3 分後だった。検知の課題は通知経路ではなくアラームの設計にある（主な発見 2）。
-- スクリーンショットは後で追加（表の「スクリーンショット」列のファイル名で、このディレクトリに置く予定）。
+- スクリーンショットは追加済み（表の「スクリーンショット」列。各メッセージを Slack のスレッド表示で開いて撮影、2026-12-12）。
 
 ## 試験条件の注記
 
@@ -78,6 +78,6 @@ CloudWatch アラーム → SNS → AWS Chatbot（Amazon Q）→ Slack `#aws-ale
 ## 証跡
 
 - グラフ: `loadtest-*.png`、`exp1-*.png`、`exp2-*.png`、`exp3-*.png`、再試験の `retest-*.png`（CloudWatch `get-metric-widget-image` で出力）
-- Slack 通知: `#aws-alerts-dev` のメッセージ永久リンク（上の「Slack 通知の到達確認」）。スクリーンショット `slack-*.png` は後で追加
+- Slack 通知: `#aws-alerts-dev` のメッセージ永久リンク（上の「Slack 通知の到達確認」）。スクリーンショット `slack-*.png`（追加済み）
 - [`evidence/`](evidence/): アラーム履歴、RDS / ECS イベント、FIS 実験結果、5 秒ごとの状態記録、フェイルオーバー時のアプリログ。再試験（12-12）の証跡は `retest-*`
 - k6 の生データ（CSV）は `loadtest/results/`（Git 管理外）
