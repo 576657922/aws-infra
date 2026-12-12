@@ -62,3 +62,12 @@ resource "aws_ce_anomaly_subscription" "email" {
     }
   }
 }
+
+# 计费层面的成本分配标签：不激活的话，Cost Explorer 里按 Env 分组全部显示为“无标签”
+# 只对激活之后的费用生效（Step 8 发现 2026-12 的费用全部是 untagged）
+resource "aws_ce_cost_allocation_tag" "this" {
+  for_each = toset(["Env", "Project", "Layer"])
+
+  tag_key = each.value
+  status  = "Active"
+}

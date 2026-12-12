@@ -19,3 +19,10 @@
 - `docs/` — 構成図・ADR・監視設計・Runbook・各種試験レポート・コスト試算・踩坑ログ
 - `app/` — 最小検証用コンテナ（`/health`, `/db`）
 - `loadtest/` — k6 負荷試験スクリプト
+
+## コスト
+
+- 実績: 2026-12-01〜12-11 で **$2.93**（環境は使うときだけ `apply`、終わったら `destroy`。夜間は GitHub Actions で自動 `destroy`）
+- dev 環境: 約 **$0.16 / 時間**（prod 規格では約 $0.26 / 時間）
+- prod 規格を 24 時間 × 1 か月: 約 **$191 / 月** + 従量。半分は NAT Gateway 2 台
+- 詳細・下げ方: [docs/cost.md](docs/cost.md)
