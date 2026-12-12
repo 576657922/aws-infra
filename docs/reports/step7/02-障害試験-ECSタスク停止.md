@@ -59,6 +59,8 @@
 
 実験中、アラームは 1 本も `ALARM` にならなかった（停止条件も `OK` のまま）。
 
+**Slack 通知**: 実験中（16:24:10〜16:30:15）、`#aws-alerts-dev` には通知が 1 件も届かなかった。直前の通知は負荷試験の `pf-dev-ecs-cpu-high` `OK`（16:24:00）で、その次は実験 3 の `pf-dev-alb-unhealthy-hosts` `ALARM`（16:37:40）である。CloudWatch のアラーム履歴（[`evidence/alarm-history-tokyo.txt`](evidence/alarm-history-tokyo.txt)）にも、この間の状態変化はない。目標の「1 台停止では人を起こさない」が通知レベルでも確認できた。スクリーンショットは不要（通知が届かなかったため）。
+
 ## 5. 目標と実測の比較
 
 | 項目 | 目標 | 実測 | 判定 |

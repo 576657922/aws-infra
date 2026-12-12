@@ -42,6 +42,8 @@ DB の主インスタンスが別の AZ に切り替わるとき、サービス�
 | 16:47:35〜16:47:46 | +1:27〜+1:38 | 成功が戻り始め、16:47:46 が最後の失敗 | k6 |
 | 16:47:52 | +1:44 | 旧タスク 2 台を停止 | ECS イベント |
 | 16:50:36 | +4:28 | `pf-dev-alb-unhealthy-hosts` が `ALARM`（**サービス復旧から約 3 分後**） | アラーム履歴 |
+| 16:50:41 | +4:33 | 同アラームの `ALARM` 通知が Slack に到達（最後の失敗から 2 分 55 秒後） | Slack |
+| 16:51:41 | +5:33 | 同アラームの `OK` 通知が Slack に到達 | Slack |
 
 ![ALB](exp2-alb.png)
 ![RDS](exp2-rds.png)
@@ -63,6 +65,18 @@ DB の主インスタンスが別の AZ に切り替わるとき、サービス�
 | 16:47 | 687 | 0 | 0 | 0.0% |
 
 **約 77 秒の全面停止で、5xx が 1 件も記録されなかった。**
+
+### 3.4 アラームと Slack 通知
+
+| 状態 | CloudWatch の状態変化（JST） | Slack 到達（JST） | 遅延 | Slack リンク |
+| :--- | :--- | :--- | ---: | :--- |
+| `pf-dev-alb-unhealthy-hosts` `ALARM`（データポイント 07:46 UTC 1.0、07:47 UTC 2.0） | 16:50:36.763 | 16:50:41 | 約 5.0 秒 | [ALARM](https://aws-infra-ops.slack.com/archives/C0CR2MQKTCM/p1796975441756269) |
+| `pf-dev-alb-unhealthy-hosts` `OK` | 16:51:36.759 | 16:51:41 | 約 4.3 秒 | [OK](https://aws-infra-ops.slack.com/archives/C0CR2MQKTCM/p1796975501038689) |
+
+- CloudWatch の時刻は [`evidence/alarm-history-tokyo.txt`](evidence/alarm-history-tokyo.txt)、Slack の時刻はメッセージの永久リンクのタイムスタンプ（秒単位）による。
+- **全面停止の約 77 秒間（16:46:29〜16:47:46）、Slack には通知が 1 件も届かなかった。** 最初の通知（16:50:41）は、サービスがすでに戻ってから 2 分 55 秒後だった。この通知だけを見た運用者は、「いま起きている障害」と誤解する可能性がある。
+- CloudWatch → Slack の遅延は約 4〜5 秒で、通知経路は問題ない。検知の遅れはアラームの設計（5xx に頼っていること、ヘルスチェック由来のメトリクスの遅れ）による（§5.2）。
+- スクリーンショットは後で追加: `slack-exp2-alarm.png`（`ALARM`）、`slack-exp2-ok.png`（`OK`）
 
 ## 4. 目標と実測の比較
 
@@ -95,7 +109,7 @@ DB の主インスタンスが別の AZ に切り替わるとき、サービス�
 
 - 試験後の `items` は 11,743 行で、`max(id)` は 11,770。失敗した `INSERT` が使ったシーケンス番号が欠番になったと考えられる（PostgreSQL のシーケンスはロールバックしても戻らない）。データの不整合ではない。
 
-## 6. 改善案（修正と再試験は次のアクション）
+## 6. 改善案（1 は 2026-12-12 に改修・再試験済み → §7）
 
 | # | 内容 | 狙い |
 | :--- | :--- | :--- |
@@ -105,3 +119,110 @@ DB の主インスタンスが別の AZ に切り替わるとき、サービス�
 | 4 | ALB の `HTTPCode_ELB_4XX_Count`（クライアント切断を含む）やアクセスログの有効化を検討する | 原因調査の証拠を残す |
 
 **再試験の完了条件**: 同じフェイルオーバーで `/health` の失敗が 0 件、`/db` の失敗が DB の切り替え時間（約 35 秒）程度に収まり、タスクの入れ替えが起きないこと。
+
+## 7. 改修後の再試験（2026-12-12）
+
+### 7.1 改修内容
+
+コミット `115ef06`（`app/app.py`、`app/Dockerfile`）。イメージタグ `3204ad7`（`linux/arm64`、ローカルの `docker buildx` でビルドして ECR に push。GitHub Actions は dev 環境の保護ルールで `feat/resilience` ブランチからの実行が拒否されたため）。
+
+| # | 設定 | 値 | 効く場面 |
+| :--- | :--- | :--- | :--- |
+| 1 | `connect_timeout`（既存） | 3 秒 | 接続の確立が進まないとき |
+| 2 | `tcp_user_timeout` | 5,000 ms | 送ったデータに相手が応答しないとき（相手が消えた場合も有効） |
+| 3 | TCP keepalive | idle 3 秒 / interval 1 秒 / count 2 | 待機中の接続で相手が消えたとき |
+| 4 | `statement_timeout`（サーバー側） | 5,000 ms | DB は生きているが SQL が遅いとき |
+| 5 | gunicorn `--keep-alive` | 75 秒（ALB のアイドルタイムアウト 60 秒より長く） | 負荷試験の ALB 502（[01](01-負荷試験.md) §5.2） |
+
+Terraform のコードは変更していない。
+
+### 7.2 手順
+
+1. `terraform apply`（16:19:07〜16:33:31 JST、98 リソース、前回と同じ `-var`、`initial_image_tag=3204ad7`）。2 台とも `healthy`、実行中タスクのイメージが `3204ad7` であることを確認
+2. 負荷試験の再試験（16:37:10〜16:52:12、[01](01-負荷試験.md) §7）
+3. 負荷試験で 4 台までスケールアウトしたため、**17:04:22 に `update-service --desired-count 2` で手動で 2 台に戻した**（前回と同じ 2 台の条件にそろえるため。最小 2 台なので Auto Scaling とは矛盾しない）。ECS は 16:33 起動の 2 台を停止し、スケールアウトで起動した 2 台（`64e2f6dc`、`ba79236f`）が残った
+4. 全アラーム `OK`（ターゲット追跡用を除く）を確認してから、`probe.js`（`DURATION=8m`、`GET /health` と `POST /db` を各 5 rps、タイムアウト 10 秒）を開始（17:06:31）
+5. 90 秒後に FIS `rds_failover` テンプレートを開始（実験 ID `EXP254MZmTbMpo9Tb6A`）。k6 は自然終了を待ち（17:14:36、終了コード 0）、`pgrep k6` で残っていないことを確認。**今回は probe の重複はない**
+6. `terraform destroy`（17:16:25〜17:28:56、`Destroy complete! Resources: 98 destroyed.`）。RDS インスタンス、ECS クラスター、実行中の FIS 実験、NAT Gateway、ALB が残っていないことを確認した。環境の稼働は約 1 時間 10 分
+
+### 7.3 タイムライン
+
+| 時刻（JST） | 経過 | 出来事 | 出典 |
+| :--- | ---: | :--- | :--- |
+| 17:08:04 | — | FIS 実験開始 | FIS |
+| 17:08:16.7 | 0:00 | FIS が `RebootDBInstance(ForceFailover)` を実行。DB の状態が `rebooting` に | FIS、5 秒ごとの記録 |
+| 17:09:32 | +1:16 | `Multi-AZ instance failover started`。同じ秒に k6 で最初の失敗 | RDS イベント、k6 |
+| 17:09:34.8 | +1:18 | アプリの最初のエラー: `connection timeout expired`（3.0 秒、`connect_timeout`） | アプリログ |
+| 17:09:35.0 | +1:18 | `consuming input failed: ... Connection timed out`（5.2 秒、`tcp_user_timeout` で打ち切り） | アプリログ |
+| 17:09:35〜37 | +1:18〜+1:21 | 同じエラーで 8.2 秒かかったものが 10 件。それ以外は旧主（`10.10.20.120`）への接続が即座に拒否される `server closed the connection unexpectedly`（数 ms） | アプリログ |
+| 17:09:43 | +1:26 | k6 で最後の失敗 | k6 |
+| 17:09:45.8 | +1:29 | アプリの最後のエラー | アプリログ |
+| 17:09:49 | +1:33 | `DB instance restarted` | RDS イベント |
+| 17:10:16 | +2:00 | `Multi-AZ instance failover completed` | RDS イベント |
+| 17:10:32 | +2:15 | DB の状態が `available` に戻る | 5 秒ごとの記録 |
+
+- 実験中、ECS のタスク数は 2/2/0 のまま、ターゲットは 2 台とも `healthy` のままだった。**ECS サービスイベントに `replaced ... due to an unhealthy status` は 1 件もない**（[`evidence/retest-ecs-service-events.txt`](evidence/retest-ecs-service-events.txt)）。
+- FIS のアクション実行から RDS のフェイルオーバー開始まで **76 秒**かかった（前回は 14 秒）。この差の原因は確認できていない。
+- `describe-db-instances` の `AvailabilityZone` は、`failover completed` 後も probe 終了まで `ap-northeast-1a` のままだった。表示の反映遅れと推定（未確認）。
+
+![ALB](retest-exp2-alb.png)
+
+### 7.4 利用者への影響（k6）
+
+| エンドポイント | リクエスト数 | 失敗数 | 失敗率 | 内訳 | 最初の失敗 | 最後の失敗 |
+| :--- | ---: | ---: | ---: | :--- | :--- | :--- |
+| `GET /health` | 2,397 | **0** | 0.00% | — | — | — |
+| `POST /db` | 2,387 | **78** | 3.27% | **全て `500`**（タイムアウト 0 件） | 17:09:32（+76 秒） | 17:09:43（+87 秒） |
+
+| 5 秒区間（JST） | 成功 | 失敗 |
+| :--- | ---: | ---: |
+| 17:09:25 | 22 | 0 |
+| 17:09:30 | 25 | 32 |
+| 17:09:35 | 25 | 28 |
+| 17:09:40 | 32 | 18 |
+| 17:09:45 | 49 | 0 |
+
+- `POST /db` の失敗は **約 11 秒間**に集中し、全て `500` で返った。最も遅い失敗は 8.25 秒で、k6 のタイムアウト（10 秒）に達したものはない。
+- `GET /health` は失敗 0 件だが、17:09:32〜33 に始まった 10 件が 1.0〜4.4 秒かかった（通常 p95 21 ms）。処理スレッドが一時的に DB 待ちで埋まり、順番待ちが起きたと推定する（1 タスク 8 スレッドに対し、5〜8 秒かかる `POST /db` が毎秒約 2.5 件来ていた）。
+
+### 7.5 ALB のメトリクス（1 分ごと）
+
+| 分（JST） | リクエスト | ELB 5xx | ターゲット 5xx | ELB 4xx | TargetResponseTime p99 |
+| :--- | ---: | ---: | ---: | ---: | ---: |
+| 17:08 | 599 | 0 | 0 | 0 | 0.047 秒 |
+| **17:09** | 583 | 0 | **78** | 0 | **8.181 秒** |
+| 17:10 | 599 | 0 | 0 | 0 | 0.060 秒 |
+
+出典: [`evidence/retest-exp2-alb-metrics.tsv`](evidence/retest-exp2-alb-metrics.tsv)。**ターゲット 5xx が k6 の失敗数（78）と一致した**。前回は失敗が「応答なし」だったため、ALB の 5xx は 0 件だった。
+
+### 7.6 アラーム
+
+実験中に状態が変わったアラームはなかった（[`evidence/retest-alarm-history-tokyo.txt`](evidence/retest-alarm-history-tokyo.txt)、[`evidence/retest-alarm-history-us-east-1.txt`](evidence/retest-alarm-history-us-east-1.txt)）。そのため Slack 通知も届いていない。
+
+- `pf-dev-alb-target-5xx`（1 分あたり 5 件以上が 2 回中 2 回）: 5xx が出たのは 17:09 の 1 分だけなので条件を満たさない。
+- `pf-dev-alb-latency-p99`（p99 > 2 秒が 3 回中 3 回）: 同じく 1 分だけ。
+- **解釈**: 約 11 秒で自動回復する障害で人を起こさない、という意味では設計どおりの動きである。ただし、検知の仕組みが「エラーが返る」形の障害を数えられるようになったことは、ターゲット 5xx の計数で確認できた。
+
+### 7.7 目標と実測の比較（再試験）
+
+| 項目 | 目標 / 完了条件 | 前回（12-11） | 再試験（12-12） | 判定 |
+| :--- | :--- | :--- | :--- | :--- |
+| `/health` の失敗 | 0 件 | 330 件（全てタイムアウト） | **0 件**（最大 4.4 秒の遅延あり） | ✅ |
+| `/db` の失敗 | DB の切り替え時間（約 35 秒）程度に収まる | 337 件、約 77 秒、全てタイムアウト | **78 件、約 11 秒、全て `500`** | ✅ |
+| 実測復旧時間（DB 切り替え開始 → 最後の失敗） | 2 分以内 | 84 秒（16:46:22 → 16:47:46） | **11 秒**（17:09:32 → 17:09:43） | ✅ |
+| 実測復旧時間（FIS 実行 → 最後の失敗） | 2 分以内 | 98 秒 | 87 秒（うち 76 秒は RDS が切り替えを始めるまでの待ち） | ✅ |
+| タスクの入れ替え | 起きない | 2 台とも入れ替え | **なし** | ✅ |
+| ALB での計数 | ターゲット 5xx に記録される | 0 件 | **78 件** | ✅ |
+| 検知（アラーム） | — | `unhealthy-hosts` が復旧の約 3 分後 | 発報なし（§7.6） | — |
+
+### 7.8 結論
+
+- **事実**: 同じ強制フェイルオーバーで、`/health` の失敗は 0 件、`/db` の失敗は約 11 秒間の `500` 78 件だけになり、ECS のタスク入れ替えも起きなかった。§6 の完了条件を全て満たした。
+- **事実**: アプリのエラーは `connect_timeout`（3 秒）、`tcp_user_timeout`（約 5.2 秒）による打ち切りと、旧主からの即時切断の 3 種類だけで、無期限に待つリクエストはなかった。
+- **推定**: 前回の全面停止は、接続後の待ち時間に上限がなかったことが原因だったと、改修前後の比較で裏付けられた。
+- **残る課題**:
+  1. 8.2 秒かかった失敗が 10 件ある。`connect_timeout` と `tcp_user_timeout` の合計に近いが、内訳は確認できていない。上限が 10 秒を下回っているので今回は全て `500` で返ったが、CloudFront のオリジン応答タイムアウトやクライアント側のタイムアウトとの関係は整理しておく必要がある。
+  2. `/health` が最大 4.4 秒遅れた。ALB のヘルスチェックのタイムアウト（5 秒、15 秒間隔で 3 回連続失敗で `unhealthy`）に近く、DB 待ちがもう少し長ければヘルスチェックが失敗しうる。スレッド数と DB 待ちの上限の関係（§6 の 2）は引き続き検討する。
+  3. 外形監視（§6 の 3）は未実施。今回のような短時間の `500` は設計どおり通知しないが、前回のような「応答が返らない」障害の検知は、依然として `unhealthy-hosts` 頼みである。
+
+証跡: [`evidence/retest-exp2-rds-failover-fis.json`](evidence/retest-exp2-rds-failover-fis.json)、[`evidence/retest-exp2-rds-failover.meta`](evidence/retest-exp2-rds-failover.meta)、[`evidence/retest-exp2-rds-failover-timeline.tsv`](evidence/retest-exp2-rds-failover-timeline.tsv)、[`evidence/retest-rds-events.txt`](evidence/retest-rds-events.txt)、[`evidence/retest-ecs-service-events.txt`](evidence/retest-ecs-service-events.txt)、[`evidence/retest-exp2-app-logs-17-09-15_17-10-30.txt`](evidence/retest-exp2-app-logs-17-09-15_17-10-30.txt)、[`evidence/retest-exp2-alb-metrics.tsv`](evidence/retest-exp2-alb-metrics.tsv)

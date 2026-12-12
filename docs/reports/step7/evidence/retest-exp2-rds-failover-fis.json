@@ -1,0 +1,54 @@
+{
+    "experiment": {
+        "id": "EXP254MZmTbMpo9Tb6A",
+        "arn": "arn:aws:fis:ap-northeast-1:663442447240:experiment/EXP254MZmTbMpo9Tb6A",
+        "experimentTemplateId": "EXT3tzbHzcgg4t4kG",
+        "roleArn": "arn:aws:iam::663442447240:role/pf-dev-fis-experiment",
+        "state": {
+            "status": "completed",
+            "reason": "Experiment completed."
+        },
+        "targets": {
+            "db": {
+                "resourceType": "aws:rds:db",
+                "resourceArns": [
+                    "arn:aws:rds:ap-northeast-1:663442447240:db:pf-dev-db"
+                ],
+                "selectionMode": "ALL"
+            }
+        },
+        "actions": {
+            "force-failover": {
+                "actionId": "aws:rds:reboot-db-instances",
+                "description": "重启主库并强制切到另一个 AZ 的备库",
+                "parameters": {
+                    "forceFailover": "true"
+                },
+                "targets": {
+                    "DBInstances": "db"
+                },
+                "state": {
+                    "status": "completed",
+                    "reason": "Action was completed."
+                },
+                "startTime": "2026-12-12T17:08:16.740000+09:00",
+                "endTime": "2026-12-12T17:08:17.198000+09:00"
+            }
+        },
+        "stopConditions": [
+            {
+                "source": "aws:cloudwatch:alarm",
+                "value": "arn:aws:cloudwatch:ap-northeast-1:663442447240:alarm:pf-dev-fis-stop-error-rate"
+            }
+        ],
+        "creationTime": "2026-12-12T17:08:04.031000+09:00",
+        "startTime": "2026-12-12T17:08:04.466000+09:00",
+        "endTime": "2026-12-12T17:08:17.724000+09:00",
+        "tags": {},
+        "experimentOptions": {
+            "accountTargeting": "single-account",
+            "emptyTargetResolutionMode": "fail",
+            "actionsMode": "run-all"
+        }
+    }
+}
