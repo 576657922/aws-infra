@@ -12,6 +12,13 @@ app = Flask(__name__)
 _table_ready = False
 
 
+# 应用侧的等待上限（Step 7 实验 2 的修复）。
+# 切主时旧主库突然消失、不回任何包，没有这些设置的话，请求会一直等下去，
+# 把 gunicorn 的线程全部占满，连不碰 DB 的 /health 也排不上队。
+DB_STATEMENT_TIMEOUT_MS = int(os.environ.get("DB_STATEMENT_TIMEOUT_MS", "5000"))
+DB_TCP_USER_TIMEOUT_MS = int(os.environ.get("DB_TCP_USER_TIMEOUT_MS", "5000"))
+
+
 def get_db_conn():
     """建立到 RDS PostgreSQL 的短连接（短超时 + 强制 TLS）。"""
     return psycopg.connect(
@@ -20,8 +27,18 @@ def get_db_conn():
         dbname=os.environ.get("DB_NAME", "app"),
         user=os.environ["DB_USER"],
         password=os.environ["DB_PASSWORD"],
-        connect_timeout=3,
         sslmode=os.environ.get("DB_SSLMODE", "require"),
+        # ① 连接阶段：3 秒连不上就放弃
+        connect_timeout=3,
+        # ② 发出去的数据 5 秒没被对方确认，就判定连接已断（应用侧，对方消失也有效）
+        tcp_user_timeout=DB_TCP_USER_TIMEOUT_MS,
+        # ③ 连接上没动静时探测对方：空闲 3 秒开始，每 1 秒探一次，连续 2 次没回应就断
+        keepalives=1,
+        keepalives_idle=3,
+        keepalives_interval=1,
+        keepalives_count=2,
+        # ④ 数据库侧：一条 SQL 超过 5 秒由数据库取消（DB 活着但很慢时有效）
+        options=f"-c statement_timeout={DB_STATEMENT_TIMEOUT_MS}",
     )
 
 

@@ -116,3 +116,18 @@ module "monitoring" {
   slack_workspace_id = var.slack_workspace_id
   slack_channel_id   = var.slack_channel_id
 }
+
+module "fis" {
+  source = "../../modules/fis"
+
+  prefix                 = var.prefix
+  env                    = "dev"
+  ecs_cluster_name       = module.ecs.cluster_name
+  ecs_service_name       = module.ecs.service_name
+  db_instance_identifier = module.database.db_instance_identifier
+  app_subnet_ids         = module.network.app_subnet_ids
+  alb_arn_suffix         = module.ecs.alb_arn_suffix
+  alarm_sns_topic_arn    = module.monitoring.sns_topic_arn
+
+  disrupt_az_index = var.fis_disrupt_az_index
+}

@@ -1,0 +1,5 @@
+2026-12-12T07:32:32.136000+00:00	Finished DB Instance backup
+2026-12-12T08:09:32.809000+00:00	Multi-AZ instance failover started.
+2026-12-12T08:09:49.494000+00:00	DB instance restarted
+2026-12-12T08:10:16.363000+00:00	Multi-AZ instance failover completed
+2026-12-12T08:10:16.363000+00:00	The user requested a failover of the DB instance.
