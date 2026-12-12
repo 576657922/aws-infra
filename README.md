@@ -17,6 +17,21 @@
 | アラーム → Slack 到達 | 約 4〜5 秒（6 件すべて） | [Step 7 まとめ](docs/reports/step7/README.md) |
 | コスト | 実績 **$2.93**（12/1〜12/11）、dev 約 $0.16 / 時間、prod 規格 24h 運用で約 $191 / 月 | [docs/cost.md](docs/cost.md) |
 
+## 成果物一覧
+
+客先案件の納品物と同じ構成で、設計 → 構築 → 試験 → 運用の各工程の成果物を揃えています。
+
+| 工程 | 成果物 | 内容 |
+| :--- | :--- | :--- |
+| 基本設計 | [基本設計書](docs/design/01_基本設計書.md)（PF-DES-001） | 構成、非機能要件（可用性・性能・運用・セキュリティ・コスト）、環境差異、課題管理表 |
+| 詳細設計 | [パラメータシート](docs/design/02_パラメータシート.md)（PF-DES-002、[Excel 版](docs/design/02_パラメータシート.xlsx)） | リソースごとの設定値（dev / prod） |
+| 詳細設計 | [監視設計書](docs/operations/監視設計.md) | アラーム 12 本のしきい値・重要度・通知先 |
+| 設計判断 | [ADR](docs/adr/) 10 本 | 技術選定の比較と理由 |
+| 構築 | `terraform/`、`.github/workflows/` | IaC と CI/CD |
+| 試験 | [試験成績書（負荷・障害・リストア）](docs/reports/step7/README.md) | 目標値と実測値、発見した問題と改修、再試験 |
+| 運用 | [Runbook](docs/operations/runbook/README.md) 7 本 | アラームごとの初動手順 |
+| 運用 | [コスト報告](docs/cost.md) | 実績、見積り、削減策 |
+
 ---
 
 ## 目次
@@ -109,7 +124,7 @@ state は環境ごとの S3 バケット（`use_lockfile = true`、DynamoDB な�
 3. 対処: クライアント側に `tcp_user_timeout` と TCP keepalive を設定（DB 側の `statement_timeout` だけでは DB が消えたときに効かない）。あわせて gunicorn の keep-alive を ALB のアイドルタイムアウトより長くした
 4. 再試験: `/health` の失敗 0 件、`/db` の 500 は約 11 秒だけ、タスクの入れ替えも不要になった
 
-ほかの発見（ALB とタスクが同じサブネットにあるため AZ 分断で「healthy だが使えない」タスクが残る、短時間の負荷にスケールアウトが間に合わない など）と対応方針は各報告書と [ADR-0010](docs/adr/0010-health-check-depth-and-alb-subnet.md) に書いています。つまずいた点は [踩坑ログ（journal）](docs/journal.md) に 21 件残しています。
+ほかの発見（ALB とタスクが同じサブネットにあるため AZ 分断で「healthy だが使えない」タスクが残る、短時間の負荷にスケールアウトが間に合わない など）と対応方針は各報告書と [ADR-0010](docs/adr/0010-health-check-depth-and-alb-subnet.md) に書いています。つまずいた点は [開発ログ](docs/journal.md) に 21 件残しています。
 
 ## コスト
 
@@ -119,6 +134,8 @@ state は環境ごとの S3 バケット（`use_lockfile = true`、DynamoDB な�
 - 詳細・下げ方（NAT と Interface Endpoint の損益分岐、Fargate Spot、Graviton など）: [docs/cost.md](docs/cost.md)
 
 ## 未対応・今後の課題
+
+期限と状態は[基本設計書 §9 課題管理表](docs/design/01_基本設計書.md#9-課題管理表)で管理しています。
 
 - **外形監視**: 「応答がない」障害は 5xx のアラームで拾えなかった。CloudWatch Synthetics などで外から叩く監視を足す
 - **ALB 専用サブネット**: AZ 分断時の取りこぼしをなくすため、prod 上線前に ALB をタスクと別のサブネットへ移す（ADR-0010）
@@ -137,12 +154,13 @@ terraform/
 app/           検証用の最小アプリ（Flask + gunicorn、/health と /db）
 loadtest/      k6 スクリプトと集計
 docs/
+  design/        基本設計書・パラメータシート
   architecture/  構成図（.drawio / .png）
   adr/           技術選定の記録
   operations/    監視設計書・Runbook
   reports/       各 Step の検証報告と証跡
   cost.md        コスト
-  journal.md     踩坑ログ
+  journal.md     開発ログ（つまずきと対処）
 ```
 
 dev 環境の構築（要 AWS SSO ログイン）:
@@ -154,3 +172,9 @@ AWS_PROFILE=dev terraform init
 AWS_PROFILE=dev terraform apply
 AWS_PROFILE=dev terraform destroy
 ```
+
+## 改訂履歴
+
+| 版数 | 改訂日 | 改訂内容 |
+| :--- | :--- | :--- |
+| 1.0 | 2026-12-12 | 第 1 フェーズ（dev 環境での構築・試験）完了版 |
