@@ -4,11 +4,8 @@ on:
   pull_request:
     branches:
       - main
-    paths:
-      - "terraform/**"
-      - ".tflint.hcl"
-      - ".trivyignore.yaml"
-      - ".github/workflows/terraform-plan.yml"
+  # paths フィルタは使わない。ブランチ保護の必須チェックがこのジョブなので、
+  # ドキュメントだけの PR でもジョブを起動して結果を報告させる（Terraform 関連の変更がなければ以降のステップをスキップ）。
 
 # 公開リポジトリのため pull_request_target は絶対に使わない。
 # 権限は最小限に絞り、PR コメント書き込みのみ追加する。
@@ -40,6 +37,23 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Detect Terraform-related changes
+        id: changes
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          changed="$(git diff --name-only "$BASE_SHA" "$HEAD_SHA")"
+          echo "$changed"
+          if echo "$changed" | grep -qE '^(terraform/|\.tflint\.hcl$|\.trivyignore\.yaml$|\.github/workflows/terraform-plan\.yml$)'; then
+            echo "terraform=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "terraform=false" >> "$GITHUB_OUTPUT"
+            echo "Terraform 関連の変更なし。Gitleaks 以外のチェックをスキップします。" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
       - name: Install and run Gitleaks
         id: gitleaks
         shell: bash
@@ -52,27 +66,32 @@ jobs:
           gitleaks detect --source . --redact --verbose
 
       - name: Setup Terraform
+        if: steps.changes.outputs.terraform == 'true'
         uses: hashicorp/setup-terraform@v4
         with:
           terraform_version: ${{ env.TERRAFORM_VERSION }}
           terraform_wrapper: false
 
       - name: Terraform fmt check
+        if: steps.changes.outputs.terraform == 'true'
         id: fmt
         run: terraform fmt -check -diff -recursive terraform
 
       - name: Setup TFLint
+        if: steps.changes.outputs.terraform == 'true'
         uses: terraform-linters/setup-tflint@v6
         with:
           tflint_version: ${{ env.TFLINT_VERSION }}
 
       - name: Run TFLint
+        if: steps.changes.outputs.terraform == 'true'
         id: tflint
         run: |
           tflint --init --config="$(pwd)/.tflint.hcl"
           tflint --recursive --config="$(pwd)/.tflint.hcl"
 
       - name: Run Trivy config scan
+        if: steps.changes.outputs.terraform == 'true'
         id: trivy
         uses: aquasecurity/trivy-action@v0.36.0
         with:
@@ -86,6 +105,7 @@ jobs:
       # plan ロールは ReadOnlyAccess + state バケット読み取り + .tflock のみ許可。
       # job に environment を付けないことで OIDC sub が pull_request になる。
       - name: Configure AWS credentials (OIDC plan role)
+        if: steps.changes.outputs.terraform == 'true'
         uses: aws-actions/configure-aws-credentials@v6
         with:
           role-to-assume: arn:aws:iam::663442447240:role/pf-dev-gha-plan
@@ -93,6 +113,7 @@ jobs:
           role-session-name: gha-plan-pr-${{ github.event.pull_request.number }}
 
       - name: Terraform init / validate / plan (global/dev)
+        if: steps.changes.outputs.terraform == 'true'
         id: plan_global
         working-directory: terraform/global/dev
         shell: bash
@@ -103,6 +124,7 @@ jobs:
           terraform plan -input=false -no-color | tee /tmp/plan-global-dev.txt
 
       - name: Terraform init / validate / plan (envs/dev)
+        if: steps.changes.outputs.terraform == 'true'
         id: plan_envs
         working-directory: terraform/envs/dev
         shell: bash
@@ -113,7 +135,7 @@ jobs:
           terraform plan -input=false -no-color -var="enable_reachability_check=false" | tee /tmp/plan-envs-dev.txt
 
       - name: Post or update PR comment
-        if: always() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        if: always() && steps.changes.outputs.terraform == 'true' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
         uses: actions/github-script@v9
         env:
           OUTCOME_GITLEAKS: ${{ steps.gitleaks.outcome }}
