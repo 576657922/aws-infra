@@ -8,6 +8,8 @@
 
 https://github.com/user-attachments/assets/ea76696e-6d6a-4466-9092-b8fbcdcbb867
 
+📝 解説記事（Zenn）: [RDS のフェイルオーバーで、DB を見ないはずの /health まで落ちた話](https://zenn.dev/chinn/articles/c3f478f4012830) / [Reachability Analyzer で宛先を IGW にしたら、NAT 経由の経路まで「到達不可」になった](https://zenn.dev/chinn/articles/7093eba544470a)
+
 ![構成図](docs/architecture/architecture.png)
 
 | 指標 | 実測 | 根拠 |
@@ -126,6 +128,8 @@ state は環境ごとの S3 バケット（`use_lockfile = true`、DynamoDB な�
 3. 対処: クライアント側に `tcp_user_timeout` と TCP keepalive を設定（DB 側の `statement_timeout` だけでは DB が消えたときに効かない）。あわせて gunicorn の keep-alive を ALB のアイドルタイムアウトより長くした
 4. 再試験: `/health` の失敗 0 件、`/db` の 500 は約 11 秒だけ、タスクの入れ替えも不要になった
 
+経緯は Zenn の記事にもまとめています: [RDS のフェイルオーバーで、DB を見ないはずの /health まで落ちた話](https://zenn.dev/chinn/articles/c3f478f4012830)
+
 ほかの発見（ALB とタスクが同じサブネットにあるため AZ 分断で「healthy だが使えない」タスクが残る、短時間の負荷にスケールアウトが間に合わない など）と対応方針は各報告書と [ADR-0010](docs/adr/0010-health-check-depth-and-alb-subnet.md) に書いています。つまずいた点は [開発ログ](docs/journal.md) に 21 件残しています。
 
 ## コスト
@@ -180,3 +184,4 @@ AWS_PROFILE=dev terraform destroy
 | 版数 | 改訂日 | 改訂内容 |
 | :--- | :--- | :--- |
 | 1.0 | 2026-12-12 | 第 1 フェーズ（dev 環境での構築・試験）完了版 |
+| 1.1 | 2026-12-13 | Zenn の解説記事へのリンクを追加 |
