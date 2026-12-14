@@ -29,11 +29,14 @@ https://github.com/user-attachments/assets/ea76696e-6d6a-4466-9092-b8fbcdcbb867
 | :--- | :--- | :--- |
 | 基本設計 | [基本設計書](docs/design/01_基本設計書.md)（PF-DES-001） | 構成、非機能要件（可用性・性能・運用・セキュリティ・コスト）、環境差異、課題管理表 |
 | 詳細設計 | [パラメータシート](docs/design/02_パラメータシート.md)（PF-DES-002、[Excel 版](docs/design/02_パラメータシート.xlsx)） | リソースごとの設定値（dev / prod） |
+| 基本設計 | [非機能要件一覧・要件対応表](docs/design/03_非機能要件一覧・要件対応表.md)（PF-DES-003） | 要件 ID ごとに、実装した Terraform リソース・ADR・試験結果を対応付け |
 | 詳細設計 | [監視設計書](docs/operations/監視設計.md) | アラーム 12 本のしきい値・重要度・通知先 |
 | 設計判断 | [ADR](docs/adr/) 10 本 | 技術選定の比較と理由 |
 | 構築 | `terraform/`、`.github/workflows/` | IaC と CI/CD |
 | 試験 | [試験成績書（負荷・障害・リストア）](docs/reports/step7/README.md) | 目標値と実測値、発見した問題と改修、再試験 |
 | 運用 | [Runbook](docs/operations/runbook/README.md) 7 本 | アラームごとの初動手順 |
+| 運用 | [作業手順書・切戻し手順書](docs/operations/作業手順書_環境構築・リリース・削除（切戻し手順含む）.md)（PF-OPS-PRC-001） | 環境構築・アプリリリース・環境削除の手順、確認ポイント、切戻し条件と手順 |
+| 運用 | [障害報告書・再発防止策](docs/operations/障害報告書_RDSフェイルオーバー時の全面停止.md)（PF-OPS-INC-001） | RDS フェイルオーバー試験で起きた全面停止の原因、恒久対策、効果確認 |
 | 運用 | [コスト報告](docs/cost.md) | 実績、見積り、削減策 |
 
 ---
@@ -185,3 +188,4 @@ AWS_PROFILE=dev terraform destroy
 | :--- | :--- | :--- |
 | 1.0 | 2026-12-12 | 第 1 フェーズ（dev 環境での構築・試験）完了版 |
 | 1.1 | 2026-12-13 | Zenn の解説記事へのリンクを追加 |
+| 1.2 | 2026-12-14 | 成果物一覧に要件対応表・作業手順書・障害報告書を追加 |
