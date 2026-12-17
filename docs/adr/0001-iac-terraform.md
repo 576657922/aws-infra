@@ -34,7 +34,7 @@
 1. **state を自分で分けられる**: Terraform は「ディレクトリ 1 つ = state 1 つ」なので、常駐層と使い捨て層を物理的に分けられる。`envs/dev` を `destroy` しても、ECR のイメージや Route 53 のホストゾーン、ACM 証明書（`global/dev`）は消えない。
 2. **リージョンをまたぐ構成が 1 回の `apply` で済む**: provider の `alias`（`aws.us_east_1`）を使えば、東京の ALB と `us-east-1` の WAF・証明書を同じ構成の中で参照できる。CloudFormation ではスタックがリージョン単位なので、リージョンごとにスタックを分けて出力値を受け渡す必要がある。
 3. **`plan` で差分が読みやすい**: 「何が作られ、何が変わり、何が消えるか」がリソース単位で表示される。毎日の `destroy` / `apply` でも、Step 5 で PR に `plan` を貼るときも、レビューしやすい。
-4. **転職市場での汎用性**: Terraform は AWS 以外のクラウドや SaaS（DNS、監視など）でも使われており、案件で採用されていることが多い。CDK の経験は、`aws/aws-cdk-cli` へのコントリビュート（[PR #2146](https://github.com/aws/aws-cdk-cli/pull/2146)、マージ済み）で別途示せるので、本ポートフォリオでは Terraform を選び、両方を扱えることを示す。
+4. **汎用性**: Terraform は AWS 以外のクラウドや SaaS（DNS、監視など）でも使われており、案件で採用されていることが多い。
 5. **S3 ネイティブロック**: Terraform 1.11 で `use_lockfile` が正式機能になり、DynamoDB によるロックは非推奨になった。ロック用のテーブルが不要になり、bootstrap で作るリソースが減る。
 
 ## 検討した選択肢

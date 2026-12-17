@@ -2,7 +2,7 @@
 
 > 本番運用を想定した Web アプリ基盤を、Terraform・GitHub Actions・CloudWatch・AWS FIS で一人で設計・構築・検証した記録です。
 > 「作って終わり」ではなく、**障害を実際に注入して復旧時間を測り、見つかった問題を直して再試験**するところまでやっています。
-> 第 1 フェーズ（dev 環境での構築と検証）は完了。第 2 フェーズ（prod 上線・マルチアカウント統制）は進行中です。
+> 第 1 フェーズ（dev 環境での構築と検証）は完了。第 2 フェーズ（本番リリース・マルチアカウント統制）は進行中です。
 
 🎬 デモ動画（約 2 分 30 秒、AZ 障害注入 → Slack 通知 → 自動復旧）。試験記録は [docs/reports/step9](docs/reports/step9/README.md)
 
@@ -147,10 +147,10 @@ state は環境ごとの S3 バケット（`use_lockfile = true`、DynamoDB な�
 期限と状態は[基本設計書 §9 課題管理表](docs/design/01_基本設計書.md#9-課題管理表)で管理しています。
 
 - **外形監視**: 「応答がない」障害は 5xx のアラームで拾えなかった。CloudWatch Synthetics などで外から叩く監視を足す
-- **ALB 専用サブネット**: AZ 分断時の取りこぼしをなくすため、prod 上線前に ALB をタスクと別のサブネットへ移す（ADR-0010）
+- **ALB 専用サブネット**: AZ 分断時の取りこぼしをなくすため、本番リリース前に ALB をタスクと別のサブネットへ移す（ADR-0010）
 - **スケールアウトの速さ**: ステップスケーリングや最小台数の見直し
 - `RunningTaskCount < DesiredTaskCount` のアラームがタスク起動失敗で発報しなかった件の原因調査
-- 第 2 フェーズ: prod 上線と SCP、Security Hub / GuardDuty と自動修復、Blue/Green デプロイ、東京 → 大阪の DR（任意）
+- 第 2 フェーズ: 本番リリースと SCP、Security Hub / GuardDuty と自動修復、Blue/Green デプロイ、東京 → 大阪の DR（任意）
 
 ## ディレクトリ構成と使い方
 
