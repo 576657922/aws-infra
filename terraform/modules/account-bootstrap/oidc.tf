@@ -93,7 +93,7 @@ resource "aws_iam_role" "apply" {
   max_session_duration = 3600
 }
 
-# 【推測】apply には当面 AdministratorAccess を付ける。envs 層で VPC / ECS / RDS / CloudFront / WAF / IAM / FIS を作るため、
+# apply には当面 AdministratorAccess を付ける。envs 層で VPC / ECS / RDS / CloudFront / WAF / IAM / FIS を作るため、
 # 最初から絞ると権限不足で頻繁に止まる。信頼ポリシー（GitHub Environment のみ許可）と prod の手動承認で補い、
 # 第 2 フェーズで permissions boundary かカスタムポリシーに絞る。
 resource "aws_iam_role_policy_attachment" "apply_admin" {

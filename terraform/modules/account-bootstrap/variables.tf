@@ -26,5 +26,5 @@ variable "apply_subjects" {
 variable "noncurrent_version_expiration_days" {
   description = "state の旧バージョンの保持日数"
   type        = number
-  default     = 90 # 【推測】90 日あればロールバックに足り、溜まりすぎない
+  default     = 90 # 90 日あればロールバックに足り、溜まりすぎない
 }
