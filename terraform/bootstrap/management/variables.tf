@@ -24,5 +24,5 @@ variable "alert_emails" {
 variable "anomaly_threshold_usd" {
   description = "1 回の異常の影響額がいくら（USD）を超えたら通知するか"
   type        = number
-  default     = 5 # 【推測】月予算 $20〜30 なら、$5 の異常でも確認する価値がある
+  default     = 5 # 月予算 $20〜30 なら、$5 の異常でも確認する価値がある
 }
