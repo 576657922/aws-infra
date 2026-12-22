@@ -36,7 +36,7 @@ resource "aws_s3_bucket_versioning" "state" {
   }
 }
 
-# 【推測】KMS CMK ではなく SSE-S3（AES256）にする: CMK は 1 本あたり月約 $1 かかり、
+# KMS CMK ではなく SSE-S3（AES256）にする: CMK は 1 本あたり月約 $1 かかり、
 # plan / apply ロールに kms 権限も必要になる。state に平文パスワードはない（RDS のパスワードは Secrets Manager）ので SSE-S3 で十分。
 resource "aws_s3_bucket_server_side_encryption_configuration" "state" {
   bucket = aws_s3_bucket.state.id
